@@ -4,9 +4,9 @@ import { clamp, drawRoundedRect, hexToRgba, springPop } from './mathAndSpring';
 import { fontSpec } from './typographyEngine';
 
 /**
- * Renders always-on Bold Karaoke Captions strictly inside the Lower-Middle Safe Band
- * (y: 1285..1555, x: 64..900), avoiding TikTok/Shorts right-side buttons & bottom description
- * AND guaranteed zero collision with the 65% upper motion graphics stage!
+ * Renders always-on Bold Karaoke Captions cleanly in the Lower-Middle Safe Band
+ * (y: 1320..1560, x: 64..900) using proportional real-weight Outfit 800 typography
+ * (zero faux-bold squashing!) over a seamless atmospheric studio floor.
  */
 export function renderBoldKaraokeCaptions(
   ctx: CanvasRenderingContext2D,
@@ -17,14 +17,12 @@ export function renderBoldKaraokeCaptions(
   const words = scene.wordTimings;
   if (!words || words.length === 0) return;
 
-  // Group words into punchy 3-word karaoke chunks for high TikTok/Shorts readability
   const chunkSize = 3;
   const chunks: WordTiming[][] = [];
   for (let i = 0; i < words.length; i += chunkSize) {
     chunks.push(words.slice(i, i + chunkSize));
   }
 
-  // Pick active chunk matching globalTimeSec
   let activeChunk = chunks[0];
   for (const ch of chunks) {
     const chStart = ch[0].startSec;
@@ -41,43 +39,44 @@ export function renderBoldKaraokeCaptions(
   if (!activeChunk || activeChunk.length === 0) return;
 
   const chunkStart = activeChunk[0].startSec;
-  const entryP = springPop(clamp((globalTimeSec - chunkStart + 0.05) / 0.16, 0, 1));
+  const entryP = springPop(clamp((globalTimeSec - chunkStart + 0.04) / 0.16, 0, 1));
 
   ctx.save();
   const maxW = STAGE_BOUNDS.captionW;
-  let fontSize = 62;
-  ctx.font = fontSpec(900, fontSize, art.fonts.body);
+  // Always use Outfit 800 (true loaded weight, crisp balanced proportions — never gepeng!)
+  const captionFamily = 'Outfit';
+  let fontSize = 58;
 
   const measureChunkWidth = (size: number) => {
-    ctx.font = fontSpec(900, size, art.fonts.body);
-    const spaceW = ctx.measureText(' ').width * 1.15;
+    ctx.font = fontSpec(800, size, captionFamily);
+    const gapW = Math.max(46, size * 0.82);
     return (
       activeChunk.reduce((sum, w) => sum + ctx.measureText(w.word.toUpperCase()).width, 0) +
-      spaceW * Math.max(0, activeChunk.length - 1) +
-      44
+      gapW * Math.max(0, activeChunk.length - 1) +
+      92
     );
   };
 
-  while (fontSize > 38 && measureChunkWidth(fontSize) > maxW) {
-    fontSize -= 3;
+  while (fontSize > 34 && measureChunkWidth(fontSize) > maxW) {
+    fontSize -= 2;
   }
 
-  ctx.font = fontSpec(900, fontSize, art.fonts.body);
-  const spaceW = ctx.measureText(' ').width * 1.18;
+  ctx.font = fontSpec(800, fontSize, captionFamily);
+  const spaceW = Math.max(46, fontSize * 0.82);
   const wordWidths = activeChunk.map((w) => ctx.measureText(w.word.toUpperCase()).width);
   const totalW =
     wordWidths.reduce((a, b) => a + b, 0) + spaceW * Math.max(0, activeChunk.length - 1);
 
-  // Subtle dark frosted backdrop pill on light themes so white bold captions ALWAYS pop!
-  const cx = STAGE_BOUNDS.captionCenterX;
+  const cx = STAGE_BOUNDS.width / 2;
   const cy = STAGE_BOUNDS.captionCenterY;
 
   ctx.translate(cx, cy);
-  ctx.scale(0.92 + 0.08 * entryP, 0.92 + 0.08 * entryP);
+  ctx.scale(0.94 + 0.06 * entryP, 0.94 + 0.06 * entryP);
 
+  // Clean frosted dark pill backdrop on light themes so karaoke text always pops effortlessly
   if (!art.isDarkTheme) {
-    drawRoundedRect(ctx, -totalW / 2 - 34, -fontSize * 0.85, totalW + 68, fontSize * 1.7, 24);
-    ctx.fillStyle = hexToRgba('#0F172A', 0.84);
+    drawRoundedRect(ctx, -totalW / 2 - 48, -fontSize * 0.88, totalW + 96, fontSize * 1.76, 26);
+    ctx.fillStyle = hexToRgba('#0F172A', 0.88);
     ctx.fill();
   }
 
@@ -92,7 +91,7 @@ export function renderBoldKaraokeCaptions(
     const isSpoken = globalTimeSec > wt.endSec + 0.08;
 
     const wordPop = isActive
-      ? 1 + 0.14 * springPop(clamp((globalTimeSec - wt.startSec + 0.03) / 0.12, 0, 1))
+      ? 1 + 0.11 * springPop(clamp((globalTimeSec - wt.startSec + 0.03) / 0.12, 0, 1))
       : 1;
 
     ctx.save();
@@ -102,36 +101,38 @@ export function renderBoldKaraokeCaptions(
     const label = wt.word.toUpperCase();
 
     if (isActive) {
-      // Glowing vibrant pill behind active karaoke word
       const padX = 16;
       const padY = 10;
       drawRoundedRect(
         ctx,
         -ww / 2 - padX,
-        -fontSize * 0.62 - padY / 2,
+        -fontSize * 0.58 - padY / 2,
         ww + padX * 2,
-        fontSize * 1.24 + padY,
+        fontSize * 1.16 + padY,
         16
       );
       ctx.fillStyle = art.palette.captionActiveBg;
-      ctx.shadowColor = hexToRgba(art.palette.captionActiveBg, 0.55);
-      ctx.shadowBlur = 22;
+      ctx.shadowColor = hexToRgba(art.palette.captionActiveBg, 0.5);
+      ctx.shadowBlur = 24;
       ctx.fill();
       ctx.shadowBlur = 0;
 
       ctx.fillStyle = art.palette.captionActiveFill;
       ctx.fillText(label, 0, 2);
     } else {
-      // Heavy readable stroke + crisp fill
-      ctx.lineWidth = 10;
+      ctx.shadowColor = 'rgba(0,0,0,0.65)';
+      ctx.shadowBlur = 12;
+      ctx.shadowOffsetY = 4;
+      ctx.lineWidth = 8;
       ctx.lineJoin = 'round';
       ctx.strokeStyle = art.palette.captionStroke;
       ctx.strokeText(label, 0, 2);
+      ctx.shadowBlur = 0;
 
       ctx.fillStyle = wt.emphasis
         ? art.palette.accent
         : isSpoken
-          ? hexToRgba(art.palette.captionFill, 0.78)
+          ? hexToRgba(art.palette.captionFill, 0.82)
           : art.palette.captionFill;
       ctx.fillText(label, 0, 2);
     }

@@ -264,7 +264,8 @@ export interface ShortMakerProject {
   totalDurationSec: number;
   qaSummary: QaSummary;
   audioBuffer?: AudioBuffer;
-  segmentPcmCache?: Float32Array[]; // Keeps per-scene TTS so single-scene remodel never alters audio!
+  unifiedPcmCache?: Float32Array; // Single unbroken TTS track for 100% consistent voice across scenes & remodels
+  segmentPcmCache?: Float32Array[];
   modelLog: string[];
 }
 

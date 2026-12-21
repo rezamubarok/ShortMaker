@@ -45,14 +45,51 @@ export function trimLeadingTrailingSilence(
   }
 
   const padStart = Math.max(0, start - Math.floor(sampleRate * 0.035));
-  const padEnd = Math.min(len, end + Math.floor(sampleRate * 0.11));
+  const padEnd = Math.min(len, end + Math.floor(sampleRate * 0.14));
   if (padEnd <= padStart) return samples;
   return samples.slice(padStart, padEnd);
 }
 
 /**
- * Aligns words to real speech energy inside a segment PCM buffer so Bold Karaoke Captions
- * track spoken syllables & natural pauses instead of drifting evenly.
+ * Computes RMS energy envelope at 20ms frame resolution.
+ */
+function computeRmsEnvelope(samples: Float32Array, sampleRate: number, frameSec = 0.02) {
+  const frameLen = Math.max(1, Math.floor(sampleRate * frameSec));
+  const frameCount = Math.max(1, Math.floor(samples.length / frameLen));
+  const rms = new Float32Array(frameCount);
+  let maxRms = 0.0001;
+
+  for (let f = 0; f < frameCount; f++) {
+    let sumSq = 0;
+    const base = f * frameLen;
+    const limit = Math.min(samples.length, base + frameLen);
+    for (let i = base; i < limit; i++) {
+      const s = samples[i];
+      sumSq += s * s;
+    }
+    const val = Math.sqrt(sumSq / Math.max(1, limit - base));
+    rms[f] = val;
+    if (val > maxRms) maxRms = val;
+  }
+
+  return { rms, maxRms, frameLen, frameSec, frameCount };
+}
+
+function estimatePhoneticWeight(text: string): number {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return 4;
+  return words.reduce((acc, w) => {
+    const clean = w.replace(/[^a-zA-Z0-9\u00C0-\u024F]/g, '');
+    const charW = Math.max(2.2, clean.length);
+    const pauseW = /[.!?]$/.test(w) ? 3.5 : /[,;:]$/.test(w) ? 1.8 : 0;
+    const numW = /\d/.test(w) ? 2.5 : 0;
+    return acc + charW + pauseW + numW;
+  }, 0);
+}
+
+/**
+ * Aligns words to real speech energy inside a segment PCM slice so Bold Karaoke Captions
+ * track spoken syllables & natural pauses accurately.
  */
 export function alignWordsToAudioEnvelope(
   text: string,
@@ -73,27 +110,12 @@ export function alignWordsToAudioEnvelope(
     emphasisWords.map((w) => w.toLowerCase().replace(/[^a-z0-9]/gi, ''))
   );
 
-  // Measure speech activity envelope in 25ms frames
-  const frameMs = 0.025;
-  const frameLen = Math.max(1, Math.floor(sampleRate * frameMs));
-  const frameCount = Math.max(1, Math.floor(samples.length / frameLen));
-  const energies = new Float32Array(frameCount);
-  let maxEnergy = 0.0001;
+  const { rms: energies, maxRms: maxEnergy, frameCount } = computeRmsEnvelope(
+    samples,
+    sampleRate,
+    0.025
+  );
 
-  for (let f = 0; f < frameCount; f++) {
-    let sumSq = 0;
-    const base = f * frameLen;
-    const limit = Math.min(samples.length, base + frameLen);
-    for (let i = base; i < limit; i++) {
-      const s = samples[i];
-      sumSq += s * s;
-    }
-    const rms = Math.sqrt(sumSq / Math.max(1, limit - base));
-    energies[f] = rms;
-    if (rms > maxEnergy) maxEnergy = rms;
-  }
-
-  // Find active speech span inside segment
   const voiceThresh = maxEnergy * 0.08;
   let firstActive = 0;
   while (firstActive < frameCount - 1 && energies[firstActive] < voiceThresh) firstActive++;
@@ -104,7 +126,6 @@ export function alignWordsToAudioEnvelope(
   const activeEndRatio = Math.min(1, (lastActive + 1) / frameCount);
   const activeDuration = Math.max(0.25, (activeEndRatio - activeStartRatio) * segmentDurationSec);
 
-  // Weight each word by phonetic length + punctuation pause weight
   const weights = rawWords.map((w) => {
     const clean = w.replace(/[^a-zA-Z0-9\u00C0-\u024F]/g, '');
     const charWeight = Math.max(2, clean.length);
@@ -116,7 +137,6 @@ export function alignWordsToAudioEnvelope(
   const totalWeight = weights.reduce((a, b) => a + b, 0) || 1;
   const timings: WordTiming[] = [];
 
-  // Build cumulative speech-energy curve inside active span so pauses shift word boundaries naturally
   const spanFrames = Math.max(1, lastActive - firstActive + 1);
   const cumEnergy = new Float32Array(spanFrames + 1);
   for (let i = 0; i < spanFrames; i++) {
@@ -169,23 +189,128 @@ export interface SynthesizedSegmentAudio {
   wordTimings: WordTiming[];
 }
 
-async function synthesizeSingleTtsClip(
-  text: string,
-  voiceName: string,
-  styleInstruction: string
-): Promise<{ pcm: Float32Array; modelUsed: string }> {
-  const promptText = styleInstruction
-    ? `${styleInstruction}\n\nSay naturally: ${text}`
-    : text;
+/**
+ * Splits a SINGLE unified full-video TTS waveform cleanly across all script segments by
+ * snapping each expected phonetic boundary to the nearest natural sentence pause valley!
+ * Guarantees 100% consistent voice timbre/pitch from start to end with tight visual sync.
+ */
+export function splitUnifiedPcmIntoSegments(
+  fullPcm24k: Float32Array,
+  plan: ScriptPlan
+): SynthesizedSegmentAudio[] {
+  const sampleRate = APP_CONFIG.tts.rawSampleRate;
+  const totalSec = fullPcm24k.length / sampleRate;
+  const n = plan.segments.length;
+  const { rms, maxRms, frameSec, frameCount } = computeRmsEnvelope(fullPcm24k, sampleRate, 0.02);
+
+  // Estimate expected cumulative phonetic fractions
+  const segWeights = plan.segments.map((s) => estimatePhoneticWeight(s.narration));
+  const totalWeight = segWeights.reduce((a, b) => a + b, 0) || 1;
+
+  const boundarySamples: number[] = [0];
+  let cumW = 0;
+
+  for (let i = 0; i < n - 1; i++) {
+    cumW += segWeights[i];
+    const expectedSec = (cumW / totalWeight) * totalSec;
+    const prevSec = boundarySamples[i] / sampleRate;
+    const remainingSegs = n - 1 - i;
+
+    // Search window around expected sentence boundary (+/- 28% of average segment duration)
+    const avgSegSec = totalSec / n;
+    const searchHalf = Math.min(1.6, Math.max(0.55, avgSegSec * 0.32));
+    const minAllowedSec = Math.max(prevSec + 1.0, expectedSec - searchHalf);
+    const maxAllowedSec = Math.min(totalSec - remainingSegs * 0.9, expectedSec + searchHalf);
+
+    const startFrame = Math.max(1, Math.floor(minAllowedSec / frameSec));
+    const endFrame = Math.min(frameCount - 2, Math.ceil(maxAllowedSec / frameSec));
+
+    let bestFrame = Math.round(expectedSec / frameSec);
+    let bestScore = Infinity;
+
+    for (let f = startFrame; f <= endFrame; f++) {
+      // Average RMS over a 60ms window (3 frames) to prefer true breath/sentence pauses over micro-consonant dips
+      const localEnergy = (rms[f - 1] + rms[f] + rms[f + 1]) / (3 * maxRms);
+      const distPenalty = Math.abs(f * frameSec - expectedSec) / Math.max(0.4, searchHalf);
+      // Strongly prefer genuine silence valleys while staying close to phonetic expectation
+      const score = localEnergy * 2.2 + distPenalty * 0.32;
+      if (score < bestScore) {
+        bestScore = score;
+        bestFrame = f;
+      }
+    }
+
+    const snappedSample = Math.max(
+      boundarySamples[i] + Math.floor(sampleRate * 0.8),
+      Math.min(fullPcm24k.length - Math.floor(sampleRate * 0.8), Math.round(bestFrame * frameSec * sampleRate))
+    );
+    boundarySamples.push(snappedSample);
+  }
+  boundarySamples.push(fullPcm24k.length);
+
+  const segments: SynthesizedSegmentAudio[] = [];
+  for (let i = 0; i < n; i++) {
+    const s0 = boundarySamples[i];
+    const s1 = boundarySamples[i + 1];
+    const slice = fullPcm24k.slice(s0, s1);
+    const startSec = Number((s0 / sampleRate).toFixed(3));
+    const endSec = Number((s1 / sampleRate).toFixed(3));
+    const durationSec = Number(Math.max(0.8, endSec - startSec).toFixed(3));
+
+    const wordTimings = alignWordsToAudioEnvelope(
+      plan.segments[i].narration,
+      slice,
+      sampleRate,
+      startSec,
+      durationSec,
+      plan.segments[i].emphasisWords
+    );
+
+    segments.push({
+      index: i,
+      pcm24k: slice,
+      durationSec,
+      startSec,
+      endSec,
+      wordTimings,
+    });
+  }
+
+  return segments;
+}
+
+/**
+ * Calls Gemini TTS ONCE for the entire video script so the narrator voice, pitch,
+ * microphone tone, and energy stay 100% consistent across every single scene!
+ */
+async function synthesizeUnifiedTtsNarration(
+  plan: ScriptPlan
+): Promise<{ fullPcm: Float32Array; modelUsed: string }> {
+  const joinedScript = plan.segments
+    .map((seg) => {
+      const clean = seg.narration.trim();
+      return /[.!?]$/.test(clean) ? clean : `${clean}.`;
+    })
+    .join('\n\n');
+
+  const voiceGuidance =
+    plan.language === 'id'
+      ? `Bacakan seluruh naskah video pendek berikut dengan SATU suara narator yang 100% konsisten, stabil, artikulasi sangat jelas, ritme energik alami ala kreator edukasi modern, dengan jeda napas singkat antar paragraf. Gaya: ${plan.ttsStyleInstruction}`
+      : `Read this entire short-form video script in ONE 100% consistent narrator voice, steady pitch and studio microphone tone, crisp natural modern creator pacing, with a brief clean breath between paragraphs. Style: ${plan.ttsStyleInstruction}`;
 
   const body = {
-    contents: [{ role: 'user', parts: [{ text: promptText }] }],
+    contents: [
+      {
+        role: 'user',
+        parts: [{ text: `${voiceGuidance}\n\n---\n${joinedScript}` }],
+      },
+    ],
     generationConfig: {
       responseModalities: ['AUDIO'],
       speechConfig: {
         voiceConfig: {
           prebuiltVoiceConfig: {
-            voiceName,
+            voiceName: plan.ttsVoiceName,
           },
         },
       },
@@ -204,16 +329,16 @@ async function synthesizeSingleTtsClip(
 
   const rawPcm = decodePcm16Base64ToFloat32(audioPart.inlineData.data);
   const trimmed = trimLeadingTrailingSilence(rawPcm, APP_CONFIG.tts.rawSampleRate);
-  return { pcm: trimmed, modelUsed };
+  return { fullPcm: trimmed, modelUsed };
 }
 
-/**
- * Generates clean synthetic fallback pacing silence (used only if TTS fails for one clip)
- * so timeline & preview never crash.
- */
-function createFallbackSilentPcm(words: number, sampleRate: number): Float32Array {
-  const estSec = Math.max(2.2, Math.min(6.0, words / 2.6));
-  return new Float32Array(Math.floor(estSec * sampleRate));
+function createFallbackFullPcm(plan: ScriptPlan): Float32Array {
+  const words = plan.segments.reduce(
+    (sum, s) => sum + s.narration.split(/\s+/).filter(Boolean).length,
+    0
+  );
+  const estSec = Math.max(12, Math.min(58, words / 2.65));
+  return new Float32Array(Math.floor(estSec * APP_CONFIG.tts.rawSampleRate));
 }
 
 export async function synthesizeAllSegmentsAudio(
@@ -221,79 +346,34 @@ export async function synthesizeAllSegmentsAudio(
   onProgress?: (completed: number, total: number) => void
 ): Promise<{
   segments: SynthesizedSegmentAudio[];
+  unifiedPcm24k: Float32Array;
   totalDurationSec: number;
   modelUsed: string;
 }> {
   const total = plan.segments.length;
-  const rawResults: Array<{ pcm: Float32Array; modelUsed: string }> = new Array(total);
-  let lastModel: string = APP_CONFIG.models.tts[0];
+  onProgress?.(0, total);
 
-  // Controlled concurrency (2 at a time) to avoid Gemini TTS rate limits while staying fast
-  const concurrency = 2;
-  let nextIdx = 0;
-  let completed = 0;
+  let fullPcm: Float32Array;
+  let modelUsed: string;
 
-  async function worker() {
-    while (nextIdx < total) {
-      const idx = nextIdx++;
-      const seg = plan.segments[idx];
-      try {
-        const clip = await synthesizeSingleTtsClip(
-          seg.narration,
-          plan.ttsVoiceName,
-          plan.ttsStyleInstruction
-        );
-        rawResults[idx] = clip;
-        lastModel = clip.modelUsed;
-      } catch {
-        const words = seg.narration.split(/\s+/).filter(Boolean).length;
-        rawResults[idx] = {
-          pcm: createFallbackSilentPcm(words, APP_CONFIG.tts.rawSampleRate),
-          modelUsed: 'fallback-timing',
-        };
-      }
-      completed++;
-      onProgress?.(completed, total);
-    }
+  try {
+    const res = await synthesizeUnifiedTtsNarration(plan);
+    fullPcm = res.fullPcm;
+    modelUsed = res.modelUsed;
+  } catch {
+    fullPcm = createFallbackFullPcm(plan);
+    modelUsed = 'fallback-timing';
   }
 
-  await Promise.all(Array.from({ length: Math.min(concurrency, total) }, () => worker()));
+  const segments = splitUnifiedPcmIntoSegments(fullPcm, plan);
+  onProgress?.(total, total);
 
-  const gapSec = 0.14; // Tight agency-paced breath between scenes
-  const segments: SynthesizedSegmentAudio[] = [];
-  let cursor = 0;
-
-  for (let i = 0; i < total; i++) {
-    const pcm = rawResults[i].pcm;
-    const speechDur = pcm.length / APP_CONFIG.tts.rawSampleRate;
-    const durationSec = Number(Math.max(1.8, speechDur + gapSec).toFixed(3));
-    const startSec = Number(cursor.toFixed(3));
-    const endSec = Number((cursor + durationSec).toFixed(3));
-
-    const wordTimings = alignWordsToAudioEnvelope(
-      plan.segments[i].narration,
-      pcm,
-      APP_CONFIG.tts.rawSampleRate,
-      startSec,
-      speechDur,
-      plan.segments[i].emphasisWords
-    );
-
-    segments.push({
-      index: i,
-      pcm24k: pcm,
-      durationSec,
-      startSec,
-      endSec,
-      wordTimings,
-    });
-    cursor = endSec;
-  }
-
+  const lastEnd = segments.length > 0 ? segments[segments.length - 1].endSec : 15;
   return {
     segments,
-    totalDurationSec: Number((cursor + 0.35).toFixed(3)),
-    modelUsed: lastModel,
+    unifiedPcm24k: fullPcm,
+    totalDurationSec: Number((lastEnd + 0.35).toFixed(3)),
+    modelUsed,
   };
 }
 
@@ -305,16 +385,15 @@ function scheduleProceduralSfx(
   dest: AudioNode,
   timeSec: number,
   type: SfxType,
-  gainAmount = 0.35
+  gainAmount = 0.32
 ): void {
   const t = Math.max(0.01, timeSec);
-  const g = Math.max(0.05, Math.min(0.7, gainAmount));
+  const g = Math.max(0.05, Math.min(0.65, gainAmount));
 
   const createNoiseBuffer = (durSec: number) => {
     const len = Math.max(1, Math.floor(ctx.sampleRate * durSec));
     const buf = ctx.createBuffer(1, len, ctx.sampleRate);
     const data = buf.getChannelData(0);
-    // Deterministic pseudo-random noise (seed from timeSec)
     let seed = Math.floor(t * 10000) ^ 0x9e3779b9;
     for (let i = 0; i < len; i++) {
       seed = (seed * 1664525 + 1013904223) >>> 0;
@@ -324,19 +403,19 @@ function scheduleProceduralSfx(
   };
 
   if (type === 'whoosh') {
-    const dur = 0.32;
+    const dur = 0.28;
     const src = ctx.createBufferSource();
     src.buffer = createNoiseBuffer(dur);
     const filter = ctx.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.Q.setValueAtTime(1.8, t);
-    filter.frequency.setValueAtTime(220, t);
-    filter.frequency.exponentialRampToValueAtTime(2400, t + dur * 0.45);
-    filter.frequency.exponentialRampToValueAtTime(300, t + dur);
+    filter.Q.setValueAtTime(2.0, t);
+    filter.frequency.setValueAtTime(240, t);
+    filter.frequency.exponentialRampToValueAtTime(2200, t + dur * 0.45);
+    filter.frequency.exponentialRampToValueAtTime(280, t + dur);
 
     const amp = ctx.createGain();
     amp.gain.setValueAtTime(0.001, t);
-    amp.gain.linearRampToValueAtTime(g * 0.65, t + dur * 0.4);
+    amp.gain.linearRampToValueAtTime(g * 0.52, t + dur * 0.4);
     amp.gain.exponentialRampToValueAtTime(0.001, t + dur);
 
     src.connect(filter).connect(amp).connect(dest);
@@ -348,68 +427,68 @@ function scheduleProceduralSfx(
   if (type === 'pop') {
     const osc = ctx.createOscillator();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(280, t);
-    osc.frequency.exponentialRampToValueAtTime(760, t + 0.055);
-    osc.frequency.exponentialRampToValueAtTime(420, t + 0.11);
+    osc.frequency.setValueAtTime(300, t);
+    osc.frequency.exponentialRampToValueAtTime(780, t + 0.05);
+    osc.frequency.exponentialRampToValueAtTime(440, t + 0.1);
 
     const amp = ctx.createGain();
     amp.gain.setValueAtTime(0.001, t);
-    amp.gain.linearRampToValueAtTime(g * 0.5, t + 0.012);
-    amp.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+    amp.gain.linearRampToValueAtTime(g * 0.42, t + 0.01);
+    amp.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
 
     osc.connect(amp).connect(dest);
     osc.start(t);
-    osc.stop(t + 0.13);
+    osc.stop(t + 0.12);
     return;
   }
 
   if (type === 'tick' || type === 'type_click') {
     const osc = ctx.createOscillator();
     osc.type = 'triangle';
-    const baseFreq = type === 'tick' ? 1650 : 1200;
+    const baseFreq = type === 'tick' ? 1700 : 1250;
     osc.frequency.setValueAtTime(baseFreq, t);
-    osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.4, t + 0.03);
+    osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.4, t + 0.028);
 
     const amp = ctx.createGain();
     amp.gain.setValueAtTime(0.001, t);
-    amp.gain.linearRampToValueAtTime(g * 0.36, t + 0.004);
-    amp.gain.exponentialRampToValueAtTime(0.001, t + 0.038);
+    amp.gain.linearRampToValueAtTime(g * 0.3, t + 0.004);
+    amp.gain.exponentialRampToValueAtTime(0.001, t + 0.035);
 
     osc.connect(amp).connect(dest);
     osc.start(t);
-    osc.stop(t + 0.045);
+    osc.stop(t + 0.04);
     return;
   }
 
   if (type === 'impact') {
     const osc = ctx.createOscillator();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(145, t);
-    osc.frequency.exponentialRampToValueAtTime(38, t + 0.28);
+    osc.frequency.setValueAtTime(140, t);
+    osc.frequency.exponentialRampToValueAtTime(40, t + 0.25);
 
     const amp = ctx.createGain();
     amp.gain.setValueAtTime(0.001, t);
-    amp.gain.linearRampToValueAtTime(g * 0.85, t + 0.01);
-    amp.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
+    amp.gain.linearRampToValueAtTime(g * 0.72, t + 0.01);
+    amp.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
 
     osc.connect(amp).connect(dest);
     osc.start(t);
-    osc.stop(t + 0.34);
+    osc.stop(t + 0.3);
     return;
   }
 
   if (type === 'marker') {
-    const dur = 0.24;
+    const dur = 0.22;
     const src = ctx.createBufferSource();
     src.buffer = createNoiseBuffer(dur);
     const filter = ctx.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(1900, t);
-    filter.Q.setValueAtTime(3.2, t);
+    filter.frequency.setValueAtTime(1850, t);
+    filter.Q.setValueAtTime(3.0, t);
 
     const amp = ctx.createGain();
     amp.gain.setValueAtTime(0.001, t);
-    amp.gain.linearRampToValueAtTime(g * 0.35, t + 0.04);
+    amp.gain.linearRampToValueAtTime(g * 0.3, t + 0.04);
     amp.gain.exponentialRampToValueAtTime(0.001, t + dur);
 
     src.connect(filter).connect(amp).connect(dest);
@@ -419,20 +498,20 @@ function scheduleProceduralSfx(
   }
 
   if (type === 'riser') {
-    const dur = 0.45;
+    const dur = 0.42;
     const osc = ctx.createOscillator();
     osc.type = 'sawtooth';
     osc.frequency.setValueAtTime(180, t);
-    osc.frequency.exponentialRampToValueAtTime(880, t + dur);
+    osc.frequency.exponentialRampToValueAtTime(840, t + dur);
 
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
     filter.frequency.setValueAtTime(500, t);
-    filter.frequency.exponentialRampToValueAtTime(3400, t + dur);
+    filter.frequency.exponentialRampToValueAtTime(3200, t + dur);
 
     const amp = ctx.createGain();
     amp.gain.setValueAtTime(0.001, t);
-    amp.gain.linearRampToValueAtTime(g * 0.25, t + dur * 0.85);
+    amp.gain.linearRampToValueAtTime(g * 0.22, t + dur * 0.85);
     amp.gain.exponentialRampToValueAtTime(0.001, t + dur);
 
     osc.connect(filter).connect(amp).connect(dest);
@@ -442,7 +521,7 @@ function scheduleProceduralSfx(
   }
 
   if (type === 'shutter') {
-    const dur = 0.09;
+    const dur = 0.08;
     const src = ctx.createBufferSource();
     src.buffer = createNoiseBuffer(dur);
     const hp = ctx.createBiquadFilter();
@@ -450,7 +529,7 @@ function scheduleProceduralSfx(
     hp.frequency.setValueAtTime(1800, t);
 
     const amp = ctx.createGain();
-    amp.gain.setValueAtTime(g * 0.48, t);
+    amp.gain.setValueAtTime(g * 0.4, t);
     amp.gain.exponentialRampToValueAtTime(0.001, t + dur);
 
     src.connect(hp).connect(amp).connect(dest);
@@ -467,21 +546,21 @@ function scheduleProceduralSfx(
     osc.frequency.setValueAtTime(f, t + idx * 0.05);
     const amp = ctx.createGain();
     amp.gain.setValueAtTime(0.001, t + idx * 0.05);
-    amp.gain.linearRampToValueAtTime(g * 0.28, t + idx * 0.05 + 0.015);
-    amp.gain.exponentialRampToValueAtTime(0.001, t + idx * 0.05 + 0.34);
+    amp.gain.linearRampToValueAtTime(g * 0.24, t + idx * 0.05 + 0.015);
+    amp.gain.exponentialRampToValueAtTime(0.001, t + idx * 0.05 + 0.32);
     osc.connect(amp).connect(dest);
     osc.start(t + idx * 0.05);
-    osc.stop(t + idx * 0.05 + 0.36);
+    osc.stop(t + idx * 0.05 + 0.34);
   });
 }
 
 /**
- * Renders the final 48kHz stereo broadcast mix (Voiceover + Beat-Synced Procedural Motion SFX, NO BGM)
- * using OfflineAudioContext so Preview and WebCodecs H.264/AAC Export share the exact same AudioBuffer.
+ * Renders the final 48kHz stereo broadcast mix from the SINGLE continuous voiceover PCM
+ * + beat-synced procedural Motion SFX (ZERO BGM, ZERO seam clicks between scenes!).
  */
 export async function renderFinalAudioMix(
   scenes: SceneSpec[],
-  segmentPcm24k: Float32Array[],
+  unifiedOrSegmentPcm24k: Float32Array | Float32Array[],
   totalDurationSec: number
 ): Promise<AudioBuffer> {
   const sampleRate = APP_CONFIG.tts.outputSampleRate;
@@ -494,52 +573,58 @@ export async function renderFinalAudioMix(
 
   const ctx = new OfflineCtx(2, totalFrames, sampleRate);
 
-  // Master broadcast dynamics compressor (crisp, loud TikTok/Shorts vocal presence)
   const compressor = ctx.createDynamicsCompressor();
   compressor.threshold.setValueAtTime(-16, 0);
   compressor.knee.setValueAtTime(14, 0);
-  compressor.ratio.setValueAtTime(3.2, 0);
+  compressor.ratio.setValueAtTime(3.0, 0);
   compressor.attack.setValueAtTime(0.005, 0);
   compressor.release.setValueAtTime(0.14, 0);
 
   const masterGain = ctx.createGain();
-  masterGain.gain.setValueAtTime(1.08, 0);
-
+  masterGain.gain.setValueAtTime(1.06, 0);
   compressor.connect(masterGain).connect(ctx.destination);
 
-  // Presence EQ for crisp voice intelligibility
   const voiceHighpass = ctx.createBiquadFilter();
   voiceHighpass.type = 'highpass';
   voiceHighpass.frequency.setValueAtTime(85, 0);
 
   const voicePresence = ctx.createBiquadFilter();
   voicePresence.type = 'peaking';
-  voicePresence.frequency.setValueAtTime(3200, 0);
+  voicePresence.frequency.setValueAtTime(3100, 0);
   voicePresence.Q.setValueAtTime(1.1, 0);
-  voicePresence.gain.setValueAtTime(2.4, 0);
+  voicePresence.gain.setValueAtTime(2.2, 0);
 
   voiceHighpass.connect(voicePresence).connect(compressor);
 
-  // 1. Place each TTS segment at its exact startSec
-  scenes.forEach((scene, idx) => {
-    const pcm = segmentPcm24k[idx];
-    if (!pcm || pcm.length === 0) return;
-    const clipBuf = ctx.createBuffer(1, pcm.length, APP_CONFIG.tts.rawSampleRate);
-    clipBuf.copyToChannel(new Float32Array(pcm), 0);
-
-    const src = ctx.createBufferSource();
-    src.buffer = clipBuf;
-    src.connect(voiceHighpass);
-    src.start(scene.startSec);
-  });
+  // 1. Place the SINGLE unbroken voiceover track at 0.0s (100% seamless & consistent!)
+  if (unifiedOrSegmentPcm24k instanceof Float32Array) {
+    if (unifiedOrSegmentPcm24k.length > 0) {
+      const clipBuf = ctx.createBuffer(1, unifiedOrSegmentPcm24k.length, APP_CONFIG.tts.rawSampleRate);
+      clipBuf.copyToChannel(new Float32Array(unifiedOrSegmentPcm24k), 0);
+      const src = ctx.createBufferSource();
+      src.buffer = clipBuf;
+      src.connect(voiceHighpass);
+      src.start(0);
+    }
+  } else {
+    scenes.forEach((scene, idx) => {
+      const pcm = unifiedOrSegmentPcm24k[idx];
+      if (!pcm || pcm.length === 0) return;
+      const clipBuf = ctx.createBuffer(1, pcm.length, APP_CONFIG.tts.rawSampleRate);
+      clipBuf.copyToChannel(new Float32Array(pcm), 0);
+      const src = ctx.createBufferSource();
+      src.buffer = clipBuf;
+      src.connect(voiceHighpass);
+      src.start(scene.startSec);
+    });
+  }
 
   // 2. Schedule transition whooshes & per-scene procedural Motion SFX cues
   const sfxBus = ctx.createGain();
-  sfxBus.gain.setValueAtTime(0.85, 0);
+  sfxBus.gain.setValueAtTime(0.75, 0);
   sfxBus.connect(compressor);
 
   scenes.forEach((scene, idx) => {
-    // Transition SFX at scene entry (except very first frame 0)
     if (idx > 0) {
       const transSfx: SfxType =
         scene.transitionIn === 'hard_punch'
@@ -547,15 +632,15 @@ export async function renderFinalAudioMix(
           : scene.transitionIn === 'split_shutter'
             ? 'shutter'
             : 'whoosh';
-      scheduleProceduralSfx(ctx, sfxBus, Math.max(0.02, scene.startSec - 0.14), transSfx, 0.38);
+      scheduleProceduralSfx(ctx, sfxBus, Math.max(0.02, scene.startSec - 0.14), transSfx, 0.34);
     } else {
-      scheduleProceduralSfx(ctx, sfxBus, 0.03, 'impact', 0.34);
+      scheduleProceduralSfx(ctx, sfxBus, 0.03, 'impact', 0.3);
     }
 
     const cues: SfxCue[] = Array.isArray(scene.sfxCues) ? scene.sfxCues : [];
     cues.forEach((cue) => {
       const cueTime = scene.startSec + Math.max(0, Math.min(0.92, cue.offsetRatio)) * scene.durationSec;
-      scheduleProceduralSfx(ctx, sfxBus, cueTime, cue.type, cue.gain ?? 0.32);
+      scheduleProceduralSfx(ctx, sfxBus, cueTime, cue.type, cue.gain ?? 0.28);
     });
   });
 

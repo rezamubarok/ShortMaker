@@ -24,7 +24,7 @@ export const STYLE_FAMILIES: Record<StyleFamilyId, ArtDirectionSpec> = {
       captionStroke: '#161412',
     },
     fonts: {
-      display: 'Instrument Serif',
+      display: 'Playfair Display',
       body: 'Plus Jakarta Sans',
       mono: 'JetBrains Mono',
       handwriting: 'Caveat',
@@ -57,7 +57,7 @@ export const STYLE_FAMILIES: Record<StyleFamilyId, ArtDirectionSpec> = {
       captionStroke: '#020617',
     },
     fonts: {
-      display: 'Syne',
+      display: 'Outfit',
       body: 'Plus Jakarta Sans',
       mono: 'JetBrains Mono',
       handwriting: 'Caveat',
@@ -90,8 +90,8 @@ export const STYLE_FAMILIES: Record<StyleFamilyId, ArtDirectionSpec> = {
       captionStroke: '#000000',
     },
     fonts: {
-      display: 'Barlow Condensed',
-      body: 'Space Grotesk',
+      display: 'Oswald',
+      body: 'Outfit',
       mono: 'JetBrains Mono',
       handwriting: 'Caveat',
     },
@@ -255,8 +255,8 @@ export const STYLE_FAMILIES: Record<StyleFamilyId, ArtDirectionSpec> = {
       captionStroke: '#0D0907',
     },
     fonts: {
-      display: 'Barlow Condensed',
-      body: 'Space Grotesk',
+      display: 'Oswald',
+      body: 'Outfit',
       mono: 'JetBrains Mono',
       handwriting: 'Caveat',
     },

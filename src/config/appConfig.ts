@@ -16,20 +16,20 @@ declare global {
 export const STAGE_BOUNDS = {
   width: 1080,
   height: 1920,
-  // Upper 65% Primary Motion Graphics Stage (strictly clear of top bar & captions)
+  // Upper Primary Motion Graphics Stage with generous bottom clearance so zoom/transitions never clip harshly!
   motionX: 60,
-  motionY: 130,
+  motionY: 145,
   motionW: 960,
-  motionH: 1120,
+  motionH: 1040,
   motionCenterX: 540,
-  motionCenterY: 690,
-  // Lower-Middle Bold Karaoke Caption Band (clear of right-side social buttons & bottom bar)
+  motionCenterY: 665,
+  // Lower-Middle Bold Karaoke Caption Band (clear of right-side TikTok/Shorts buttons & bottom bar)
   captionX: 64,
-  captionY: 1285,
+  captionY: 1320,
   captionW: 836,
-  captionH: 270,
+  captionH: 240,
   captionCenterX: 482,
-  captionCenterY: 1415,
+  captionCenterY: 1435,
 } as const;
 
 export const DURATION_PRESETS: Record<
@@ -79,7 +79,7 @@ export const DURATION_PRESETS: Record<
 
 export const APP_CONFIG = {
   brandName: 'ShortMaker',
-  version: '1.0.0',
+  version: '1.1.0',
   geminiBaseUrl: 'https://generativelanguage.googleapis.com/v1beta',
   models: {
     text: ['gemini-2.5-flash-preview-09-2025', 'gemini-2.5-flash'],

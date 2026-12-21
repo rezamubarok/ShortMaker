@@ -1,6 +1,5 @@
 import {
   clamp,
-  drawCard,
   drawRoundedRect,
   easeOutCubic,
   easeOutExpo,
@@ -11,7 +10,7 @@ import {
 } from '../mathAndSpring';
 import { drawVectorIcon, renderCustomSvgSpec } from '../svgVectorRenderer';
 import { fitFontSize, fontSpec, truncateWithEllipsis } from '../typographyEngine';
-import { getSurfaceCardOpts, safeArray, type ModuleRendererFn } from './types';
+import { drawGlassPanel, drawStageAura, safeArray, type ModuleRendererFn } from './types';
 
 export const renderKineticSlamHeadline: ModuleRendererFn = ({ ctx, scene, art, progress, box }) => {
   const lines = safeArray<string>(
@@ -26,17 +25,19 @@ export const renderKineticSlamHeadline: ModuleRendererFn = ({ ctx, scene, art, p
   const accentIdx = clamp(Number(scene.moduleData.accentLineIndex ?? lines.length - 1), 0, lines.length - 1);
 
   const cx = box.x + box.w / 2;
-  const lineSpacing = Math.min(186, (box.h - 140) / Math.max(1, lines.length));
+  const lineSpacing = Math.min(182, (box.h - 110) / Math.max(1, lines.length));
   const startY = box.y + (box.h - lineSpacing * lines.length) / 2 + lineSpacing * 0.45;
 
-  // Dynamic diagonal energy slash behind slam text
+  drawStageAura(ctx, cx, box.y + box.h * 0.48, 450, art.palette.primary, 0.25);
+
   const slashP = easeOutExpo(clamp(progress / 0.35, 0, 1));
   ctx.save();
-  ctx.strokeStyle = hexToRgba(art.palette.primary, 0.25);
-  ctx.lineWidth = 22;
+  ctx.strokeStyle = hexToRgba(art.palette.primary, 0.24);
+  ctx.lineWidth = 26;
+  ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(box.x + 40, box.y + box.h - 120);
-  ctx.lineTo(lerp(box.x + 40, box.x + box.w - 40, slashP), lerp(box.y + box.h - 120, box.y + 100, slashP));
+  ctx.moveTo(box.x + 28, box.y + box.h - 100);
+  ctx.lineTo(lerp(box.x + 28, box.x + box.w - 28, slashP), lerp(box.y + box.h - 100, box.y + 84, slashP));
   ctx.stroke();
   ctx.restore();
 
@@ -52,12 +53,11 @@ export const renderKineticSlamHeadline: ModuleRendererFn = ({ ctx, scene, art, p
     ctx.translate(cx + offsetX, y);
     ctx.scale(0.86 + 0.14 * p, 0.86 + 0.14 * p);
 
-    const sz = fitFontSize(ctx, text, art.fonts.display, 900, box.w - 72, 128, 52);
-    ctx.font = fontSpec(900, sz, art.fonts.display);
+    const sz = fitFontSize(ctx, text, 'Outfit', 900, box.w - 72, 118, 52);
+    ctx.font = fontSpec(900, sz, 'Outfit');
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    // Motion blur trail on slam entry
     if (Math.abs(offsetX) > 4) {
       ctx.save();
       ctx.globalAlpha = 0.25;
@@ -67,13 +67,18 @@ export const renderKineticSlamHeadline: ModuleRendererFn = ({ ctx, scene, art, p
     }
 
     if (isAccent) {
-      const tw = ctx.measureText(text).width + 52;
-      drawRoundedRect(ctx, -tw / 2, -sz * 0.62, tw, sz * 1.24, 22);
+      const tw = ctx.measureText(text).width + 58;
+      ctx.shadowColor = hexToRgba(art.palette.accent, 0.48);
+      ctx.shadowBlur = 28;
+      drawRoundedRect(ctx, -tw / 2, -sz * 0.62, tw, sz * 1.24, 24);
       ctx.fillStyle = art.palette.accent;
       ctx.fill();
+      ctx.shadowBlur = 0;
       ctx.fillStyle = '#0F172A';
       ctx.fillText(text, 0, 4);
     } else {
+      ctx.shadowColor = 'rgba(0,0,0,0.45)';
+      ctx.shadowBlur = 20;
       ctx.fillStyle = art.palette.textPrimary;
       ctx.fillText(text, 0, 0);
     }
@@ -87,30 +92,26 @@ export const renderWordWheelMorph: ModuleRendererFn = ({ ctx, scene, art, progre
   const finalWord = String(scene.moduleData.finalWord || 'SYSTEMS');
   const suffix = String(scene.moduleData.suffix || '');
 
-  drawCard(ctx, box.x, box.y + 34, box.w, box.h - 80, getSurfaceCardOpts(art, art.palette.primary));
-
   const cx = box.x + box.w / 2;
   const cy = box.y + box.h * 0.48;
+
+  drawStageAura(ctx, cx, cy, 400, art.palette.primary, 0.24);
 
   ctx.save();
   ctx.fillStyle = art.palette.textMuted;
   ctx.font = fontSpec(800, 36, art.fonts.mono);
   ctx.textAlign = 'center';
-  ctx.fillText(prefix.toUpperCase(), cx, cy - 130);
+  ctx.fillText(prefix.toUpperCase(), cx, cy - 140);
 
-  // Slot-machine rolling window
-  const slotW = box.w - 120;
-  const slotH = 148;
-  drawRoundedRect(ctx, cx - slotW / 2, cy - slotH / 2, slotW, slotH, 24);
-  ctx.fillStyle = art.palette.bgBase;
-  ctx.fill();
-  ctx.strokeStyle = progress > 0.62 ? art.palette.accent : art.palette.primary;
-  ctx.lineWidth = 5;
-  ctx.stroke();
+  const slotW = box.w - 48;
+  const slotH = 160;
+  drawGlassPanel(ctx, cx - slotW / 2, cy - slotH / 2, slotW, slotH, art, {
+    accent: progress > 0.62 ? art.palette.accent : art.palette.primary,
+    radius: 28,
+  });
 
-  // Clip inside slot window
   ctx.save();
-  drawRoundedRect(ctx, cx - slotW / 2 + 4, cy - slotH / 2 + 4, slotW - 8, slotH - 8, 20);
+  drawRoundedRect(ctx, cx - slotW / 2 + 4, cy - slotH / 2 + 4, slotW - 8, slotH - 8, 24);
   ctx.clip();
 
   const allWords = [...spinning, finalWord];
@@ -119,11 +120,11 @@ export const renderWordWheelMorph: ModuleRendererFn = ({ ctx, scene, art, progre
   const locked = progress >= 0.62;
 
   allWords.forEach((w, wi) => {
-    const dy = (wi - floatIdx) * 140;
-    if (Math.abs(dy) > 170) return;
+    const dy = (wi - floatIdx) * 148;
+    if (Math.abs(dy) > 175) return;
     const isFinal = wi === allWords.length - 1;
-    const sz = fitFontSize(ctx, w.toUpperCase(), art.fonts.display, 900, slotW - 60, 88, 38);
-    ctx.font = fontSpec(900, sz, art.fonts.display);
+    const sz = fitFontSize(ctx, w.toUpperCase(), 'Outfit', 900, slotW - 60, 92, 40);
+    ctx.font = fontSpec(900, sz, 'Outfit');
     ctx.fillStyle = isFinal && locked ? art.palette.accent : art.palette.textPrimary;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -135,12 +136,12 @@ export const renderWordWheelMorph: ModuleRendererFn = ({ ctx, scene, art, progre
     ctx.fillStyle = art.palette.textPrimary;
     ctx.font = fontSpec(700, 34, art.fonts.body);
     ctx.textAlign = 'center';
-    ctx.fillText(truncateWithEllipsis(ctx, suffix, box.w - 100), cx, cy + 132);
+    ctx.fillText(truncateWithEllipsis(ctx, suffix, box.w - 80), cx, cy + 144);
   }
   ctx.restore();
 };
 
-export const renderStatSpotlightRing: ModuleRendererFn = ({ ctx, scene, art, progress, box }) => {
+export const renderStatSpotlightRing: ModuleRendererFn = ({ ctx, scene, art, progress, timeSec, box }) => {
   const bigValue = String(scene.moduleData.bigValue || '10X');
   const label = String(scene.moduleData.label || scene.sublabel || 'CORE IMPACT');
   const orbitTags = safeArray<string>(scene.moduleData.orbitTags, ['FAST', 'PROVEN', 'REAL']).slice(0, 4);
@@ -149,31 +150,35 @@ export const renderStatSpotlightRing: ModuleRendererFn = ({ ctx, scene, art, pro
   const cy = box.y + box.h * 0.48;
   const p = springPop(clamp(progress / 0.34, 0, 1));
 
+  drawStageAura(ctx, cx, cy, 410, art.palette.primary, 0.28);
+
   ctx.save();
-  // Pulsing dual orbital rings
   for (let i = 0; i < 2; i++) {
     const r = 225 + i * 74;
-    ctx.strokeStyle = hexToRgba(i === 0 ? art.palette.primary : art.palette.secondary, 0.34);
+    ctx.strokeStyle = hexToRgba(i === 0 ? art.palette.primary : art.palette.secondary, 0.36);
     ctx.lineWidth = i === 0 ? 5 : 3;
     ctx.setLineDash(i === 0 ? [18, 12] : [6, 12]);
-    ctx.lineDashOffset = (i === 0 ? 1 : -1) * progress * 140;
+    ctx.lineDashOffset = (i === 0 ? 1 : -1) * timeSec * 52;
     ctx.beginPath();
     ctx.arc(cx, cy, r * p, 0, Math.PI * 2);
     ctx.stroke();
   }
   ctx.setLineDash([]);
 
-  // Center luminous hero medallion
+  ctx.save();
+  ctx.shadowColor = hexToRgba(art.palette.primary, 0.48);
+  ctx.shadowBlur = 34;
   ctx.beginPath();
   ctx.arc(cx, cy, 188 * p, 0, Math.PI * 2);
-  ctx.fillStyle = art.palette.surface;
+  ctx.fillStyle = hexToRgba(art.palette.surface, art.isDarkTheme ? 0.85 : 0.96);
   ctx.fill();
   ctx.lineWidth = 8;
   ctx.strokeStyle = art.palette.primary;
   ctx.stroke();
+  ctx.restore();
 
-  const sz = fitFontSize(ctx, bigValue, art.fonts.mono, 900, 310, 114, 42);
-  ctx.font = fontSpec(900, sz, art.fonts.mono);
+  const sz = fitFontSize(ctx, bigValue, 'Outfit', 900, 310, 118, 44);
+  ctx.font = fontSpec(900, sz, 'Outfit');
   ctx.fillStyle = art.palette.accent;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -183,9 +188,8 @@ export const renderStatSpotlightRing: ModuleRendererFn = ({ ctx, scene, art, pro
   ctx.font = fontSpec(700, 26, art.fonts.body);
   ctx.fillText(truncateWithEllipsis(ctx, label.toUpperCase(), 290), cx, cy + 72);
 
-  // Orbiting mini pills
   orbitTags.forEach((tag, idx) => {
-    const ang = -Math.PI * 0.75 + (idx / orbitTags.length) * Math.PI * 2 + progress * 0.55;
+    const ang = -Math.PI * 0.75 + (idx / orbitTags.length) * Math.PI * 2 + timeSec * 0.26;
     const ox = cx + Math.cos(ang) * 298;
     const oy = cy + Math.sin(ang) * 298;
     const tp = springPop(stagger(progress, idx, 0.1, 0.28));
@@ -194,13 +198,8 @@ export const renderStatSpotlightRing: ModuleRendererFn = ({ ctx, scene, art, pro
     ctx.translate(ox, oy);
     ctx.scale(tp, tp);
     ctx.font = fontSpec(800, 22, art.fonts.mono);
-    const tw = Math.min(200, ctx.measureText(String(tag).toUpperCase()).width + 32);
-    drawRoundedRect(ctx, -tw / 2, -24, tw, 48, 999);
-    ctx.fillStyle = art.palette.bgSecondary;
-    ctx.fill();
-    ctx.strokeStyle = art.palette.secondary;
-    ctx.lineWidth = 3;
-    ctx.stroke();
+    const tw = Math.min(200, ctx.measureText(String(tag).toUpperCase()).width + 34);
+    drawGlassPanel(ctx, -tw / 2, -24, tw, 48, art, { accent: art.palette.secondary, radius: 999 });
     ctx.fillStyle = art.palette.textPrimary;
     ctx.fillText(truncateWithEllipsis(ctx, String(tag).toUpperCase(), tw - 20), 0, 1);
     ctx.restore();
@@ -217,7 +216,7 @@ export const renderChecklistStamp: ModuleRendererFn = ({ ctx, scene, art, progre
   ]).slice(0, 4);
 
   const gap = 22;
-  const rowH = Math.min(156, (box.h - 40 - gap * (items.length - 1)) / items.length);
+  const rowH = Math.min(156, (box.h - 32 - gap * (items.length - 1)) / items.length);
   const startY = box.y + (box.h - (rowH * items.length + gap * (items.length - 1))) / 2;
 
   items.forEach((it, idx) => {
@@ -229,15 +228,17 @@ export const renderChecklistStamp: ModuleRendererFn = ({ ctx, scene, art, progre
     ctx.translate(lerp(80, 0, easeOutCubic(clamp(p, 0, 1))), 0);
     ctx.globalAlpha = clamp(p * 1.4, 0, 1);
 
-    drawCard(ctx, box.x, y, box.w, rowH, getSurfaceCardOpts(art, col));
+    drawGlassPanel(ctx, box.x, y, box.w, rowH, art, { accent: hexToRgba(col, 0.72) });
 
-    // Animated check / cross circle badge
     const cx = box.x + 62;
     const cy = y + rowH / 2;
+    ctx.shadowColor = hexToRgba(col, 0.5);
+    ctx.shadowBlur = 18;
     ctx.beginPath();
     ctx.arc(cx, cy, 32 * p, 0, Math.PI * 2);
     ctx.fillStyle = col;
     ctx.fill();
+    ctx.shadowBlur = 0;
 
     ctx.strokeStyle = '#FFFFFF';
     ctx.lineWidth = 7;
@@ -269,36 +270,33 @@ export const renderAiSvgHeroStage: ModuleRendererFn = ({ ctx, scene, art, progre
   const caption = String(scene.moduleData.caption || '');
   const badge = String(scene.moduleData.badge || 'VISUAL MODEL');
 
-  drawCard(ctx, box.x, box.y + 10, box.w, box.h - 30, getSurfaceCardOpts(art, art.palette.primary));
+  drawStageAura(ctx, box.x + box.w / 2, box.y + box.h * 0.45, 420, art.palette.primary, 0.25);
 
   const svgBox = {
-    x: box.x + 64,
-    y: box.y + 74,
-    w: box.w - 128,
-    h: box.h - 220,
+    x: box.x + 36,
+    y: box.y + 52,
+    w: box.w - 72,
+    h: box.h - 170,
   };
 
   if (scene.customSvg && Array.isArray(scene.customSvg.primitives) && scene.customSvg.primitives.length > 0) {
     renderCustomSvgSpec(ctx, scene.customSvg, art, svgBox.x, svgBox.y, svgBox.w, svgBox.h, progress);
   } else {
-    drawVectorIcon(ctx, 'bulb', box.x + box.w / 2, box.y + box.h * 0.46, 150, art, progress);
+    drawVectorIcon(ctx, 'bulb', box.x + box.w / 2, box.y + box.h * 0.46, 165, art, progress);
   }
 
-  // Top-left technical badge
-  drawRoundedRect(ctx, box.x + 34, box.y + 34, 210, 42, 999);
-  ctx.fillStyle = hexToRgba(art.palette.secondary, 0.2);
-  ctx.fill();
+  drawGlassPanel(ctx, box.x + 16, box.y + 12, 218, 44, art, { accent: art.palette.secondary, radius: 999 });
   ctx.fillStyle = art.palette.secondary;
-  ctx.font = fontSpec(800, 21, art.fonts.mono);
+  ctx.font = fontSpec(800, 20, art.fonts.mono);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(truncateWithEllipsis(ctx, badge.toUpperCase(), 184), box.x + 139, box.y + 55);
+  ctx.fillText(truncateWithEllipsis(ctx, badge.toUpperCase(), 190), box.x + 125, box.y + 34);
 
   if (caption) {
     ctx.fillStyle = art.palette.textPrimary;
     ctx.font = fontSpec(700, 32, art.fonts.body);
     ctx.textAlign = 'center';
-    ctx.fillText(truncateWithEllipsis(ctx, caption, box.w - 90), box.x + box.w / 2, box.y + box.h - 76);
+    ctx.fillText(truncateWithEllipsis(ctx, caption, box.w - 64), box.x + box.w / 2, box.y + box.h - 54);
   }
 };
 
@@ -308,20 +306,22 @@ export const renderEditorialCutoutStage: ModuleRendererFn = ({ ctx, scene, art, 
   const calloutRight = String(scene.moduleData.calloutRight || '');
 
   const cx = box.x + box.w / 2;
-  const cy = box.y + box.h * 0.49;
+  const cy = box.y + box.h * 0.48;
   const p = springPop(clamp(progress / 0.36, 0, 1));
   const floatY = Math.sin(timeSec * 3.1) * 14;
-  const tilt = Math.sin(timeSec * 2.0) * 0.04;
+  const tilt = Math.sin(timeSec * 2.0) * 0.045;
 
-  // Dynamic editorial burst halo behind sticker
+  drawStageAura(ctx, cx, cy, 410, art.palette.accent, 0.25);
+
+  // Rotating editorial starburst behind cutout
   ctx.save();
   ctx.translate(cx, cy);
-  ctx.rotate(progress * 0.45);
-  ctx.fillStyle = hexToRgba(art.palette.accent, 0.22);
+  ctx.rotate(timeSec * 0.2);
+  ctx.fillStyle = hexToRgba(art.palette.accent, 0.18);
   ctx.beginPath();
   for (let i = 0; i < 16; i++) {
     const ang = (i / 16) * Math.PI * 2;
-    const rad = i % 2 === 0 ? 295 * p : 240 * p;
+    const rad = i % 2 === 0 ? 310 * p : 250 * p;
     if (i === 0) ctx.moveTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
     else ctx.lineTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
   }
@@ -329,7 +329,7 @@ export const renderEditorialCutoutStage: ModuleRendererFn = ({ ctx, scene, art, 
   ctx.fill();
   ctx.restore();
 
-  // Render preloaded transparent Gemini cutout sticker (with drop shadow & spring parallax!)
+  // Render preloaded transparent Gemini cutout sticker with crisp white die-cut outline!
   const img = assets.images.get(scene.id);
   ctx.save();
   ctx.translate(cx, cy + floatY);
@@ -337,20 +337,25 @@ export const renderEditorialCutoutStage: ModuleRendererFn = ({ ctx, scene, art, 
   ctx.scale(p, p);
 
   if (img && img.complete && img.naturalWidth > 0) {
-    const maxDim = Math.min(box.w - 180, box.h - 190, 560);
+    const maxDim = Math.min(box.w - 140, box.h - 150, 580);
     const scale = Math.min(maxDim / img.naturalWidth, maxDim / img.naturalHeight);
     const dw = img.naturalWidth * scale;
     const dh = img.naturalHeight * scale;
-    ctx.shadowColor = 'rgba(0,0,0,0.45)';
-    ctx.shadowBlur = 32;
+
+    // White die-cut sticker halo glow + crisp ambient drop shadow
+    ctx.shadowColor = 'rgba(255,255,255,0.9)';
+    ctx.shadowBlur = 10;
+    ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+
+    ctx.shadowColor = 'rgba(0,0,0,0.52)';
+    ctx.shadowBlur = 34;
     ctx.shadowOffsetY = 18;
     ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
   } else {
-    drawVectorIcon(ctx, 'rocket', 0, 0, 165, art, progress);
+    drawVectorIcon(ctx, 'rocket', 0, 0, 175, art, progress);
   }
   ctx.restore();
 
-  // Floating sticker pill tags around cutout
   const drawStickerPill = (tx: number, ty: number, text: string, bg: string, fg: string, delay: number) => {
     if (!text) return;
     const tp = springPop(clamp((progress - delay) / 0.26, 0, 1));
@@ -358,10 +363,13 @@ export const renderEditorialCutoutStage: ModuleRendererFn = ({ ctx, scene, art, 
     ctx.translate(tx, ty);
     ctx.scale(tp, tp);
     ctx.font = fontSpec(800, 26, art.fonts.mono);
-    const tw = Math.min(320, ctx.measureText(text.toUpperCase()).width + 40);
+    const tw = Math.min(340, ctx.measureText(text.toUpperCase()).width + 44);
+    ctx.shadowColor = hexToRgba(bg, 0.45);
+    ctx.shadowBlur = 18;
     drawRoundedRect(ctx, -tw / 2, -28, tw, 56, 999);
     ctx.fillStyle = bg;
     ctx.fill();
+    ctx.shadowBlur = 0;
     ctx.fillStyle = fg;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -369,7 +377,7 @@ export const renderEditorialCutoutStage: ModuleRendererFn = ({ ctx, scene, art, 
     ctx.restore();
   };
 
-  drawStickerPill(cx, box.y + 62, stickerTag, art.palette.accent, '#0F172A', 0.14);
-  drawStickerPill(box.x + 190, box.y + box.h - 90, calloutLeft, art.palette.primary, '#FFFFFF', 0.26);
-  drawStickerPill(box.x + box.w - 190, box.y + box.h - 90, calloutRight, art.palette.secondary, '#FFFFFF', 0.34);
+  drawStickerPill(cx, box.y + 42, stickerTag, art.palette.accent, '#0F172A', 0.14);
+  drawStickerPill(box.x + 190, box.y + box.h - 62, calloutLeft, art.palette.primary, '#FFFFFF', 0.26);
+  drawStickerPill(box.x + box.w - 190, box.y + box.h - 62, calloutRight, art.palette.secondary, '#FFFFFF', 0.34);
 };

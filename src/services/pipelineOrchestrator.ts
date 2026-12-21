@@ -110,16 +110,18 @@ export async function runAutoPilotPipeline(
   modelLog.push(`art:${artModel}`);
   updateStage('art_direction', 'done', `${artDirection.styleName}`);
 
-  // STAGE 3: Audio-First Gemini TTS + Word Envelope Sync
-  updateStage('audio_sync', 'running', `Sintesis TTS (${plan.ttsVoiceName}) 0/${plan.segments.length}...`);
+  // STAGE 3: Audio-First SINGLE UNIFIED Gemini TTS + Silence-Valley Sync
+  updateStage('audio_sync', 'running', `Sintesis suara narator tunggal (${plan.ttsVoiceName})...`);
   const audioSynth = await synthesizeAllSegmentsAudio(plan, (done, total) => {
-    updateStage('audio_sync', 'running', `Sintesis TTS (${plan.ttsVoiceName}) ${done}/${total}...`);
+    if (done >= total) {
+      updateStage('audio_sync', 'running', 'Menyinkronkan jeda kalimat & karaoke kata...');
+    }
   });
   modelLog.push(`tts:${audioSynth.modelUsed}`);
   updateStage(
     'audio_sync',
     'done',
-    `Tersinkron ${audioSynth.totalDurationSec.toFixed(1)} dtk · Karaoke kata terkunci`
+    `1 suara konsisten (${plan.ttsVoiceName}) · ${audioSynth.totalDurationSec.toFixed(1)} dtk`
   );
 
   // STAGE 4: Motion Choreographer (42+ Modules)
@@ -174,6 +176,7 @@ export async function runAutoPilotPipeline(
       semanticFixes: semantic.fixes,
       visionFixes: [],
     },
+    unifiedPcmCache: audioSynth.unifiedPcm24k,
     segmentPcmCache: segmentPcms,
     modelLog,
   };
@@ -193,10 +196,10 @@ export async function runAutoPilotPipeline(
     finalScenes = vision.scenes;
   }
 
-  // Final deterministic 48kHz stereo audio mix (VO + synced procedural SFX, ZERO BGM)
+  // Final deterministic 48kHz stereo audio mix (SINGLE unbroken VO + synced procedural SFX, ZERO BGM)
   const audioBuffer = await renderFinalAudioMix(
     finalScenes,
-    segmentPcms,
+    audioSynth.unifiedPcm24k,
     audioSynth.totalDurationSec
   );
 
@@ -257,9 +260,15 @@ export async function executeSceneRemodel(
   const nextScenes = project.scenes.map((s, i) => (i === sceneIndex ? updatedScene : s));
   const mech = runMechanicalQaValidator(nextScenes, project.artDirection);
 
-  // Re-mix procedural SFX with cached TTS PCM so new scene SFX cues stay synced!
+  // Re-mix procedural SFX with cached unified TTS PCM so voice stays 100% identical!
   let nextAudio = project.audioBuffer;
-  if (project.segmentPcmCache && project.segmentPcmCache.length === mech.scenes.length) {
+  if (project.unifiedPcmCache && project.unifiedPcmCache.length > 0) {
+    nextAudio = await renderFinalAudioMix(
+      mech.scenes,
+      project.unifiedPcmCache,
+      project.totalDurationSec
+    );
+  } else if (project.segmentPcmCache && project.segmentPcmCache.length === mech.scenes.length) {
     nextAudio = await renderFinalAudioMix(
       mech.scenes,
       project.segmentPcmCache,

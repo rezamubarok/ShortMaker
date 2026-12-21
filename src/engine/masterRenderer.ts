@@ -3,9 +3,48 @@ import type { ArtDirectionSpec, AssetCache, SceneSpec, ShortMakerProject } from 
 import { renderAnimatedBackground } from './backgroundEngine';
 import { applyCameraTransform, renderSceneTransition } from './cameraAndTransitions';
 import { renderBoldKaraokeCaptions } from './captionRenderer';
-import { clamp, drawRoundedRect, hexToRgba } from './mathAndSpring';
+import { clamp, drawRoundedRect, hexToRgba, lerp } from './mathAndSpring';
 import { MODULE_RENDERERS } from './modules';
 import { drawSceneHeader, fontSpec } from './typographyEngine';
+
+/**
+ * Draws oversized slow-drifting ghost typography & ambient lighting depth behind each scene
+ * so the 9:16 stage feels continuous, editorial, and cinematic rather than flat slides.
+ */
+function drawParallaxGhostBackdrop(
+  ctx: CanvasRenderingContext2D,
+  scene: SceneSpec,
+  art: ArtDirectionSpec,
+  progress: number
+): void {
+  const ghostWord = (scene.highlightWord || scene.headline.split(' ')[0] || 'MOTION').toUpperCase();
+  const dir = scene.index % 2 === 0 ? 1 : -1;
+  const driftX = lerp(-90 * dir, 90 * dir, progress);
+
+  ctx.save();
+  // Soft volumetric spotlight behind primary visual centerpiece
+  const spot = ctx.createRadialGradient(
+    STAGE_BOUNDS.motionCenterX + driftX * 0.4,
+    STAGE_BOUNDS.motionCenterY,
+    40,
+    STAGE_BOUNDS.motionCenterX,
+    STAGE_BOUNDS.motionCenterY,
+    560
+  );
+  spot.addColorStop(0, hexToRgba(art.palette.primary, art.isDarkTheme ? 0.16 : 0.1));
+  spot.addColorStop(0.55, hexToRgba(art.palette.secondary, art.isDarkTheme ? 0.06 : 0.04));
+  spot.addColorStop(1, hexToRgba(art.palette.bgBase, 0));
+  ctx.fillStyle = spot;
+  ctx.fillRect(0, 0, STAGE_BOUNDS.width, STAGE_BOUNDS.height);
+
+  // Oversized parallax ghost headline drifting slowly behind the visual
+  ctx.font = fontSpec(900, 210, 'Outfit');
+  ctx.fillStyle = hexToRgba(art.palette.textPrimary, art.isDarkTheme ? 0.036 : 0.028);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(ghostWord, STAGE_BOUNDS.motionCenterX + driftX, STAGE_BOUNDS.motionCenterY - 60);
+  ctx.restore();
+}
 
 function drawSingleSceneStage(
   ctx: CanvasRenderingContext2D,
@@ -18,15 +57,13 @@ function drawSingleSceneStage(
   const progress = clamp(localTimeSec / Math.max(0.25, scene.durationSec), 0, 1);
 
   ctx.save();
-  // Clip strictly to the Upper 65% Primary Motion Graphics Stage so nothing ever leaks into Captions!
-  ctx.beginPath();
-  ctx.rect(0, 0, STAGE_BOUNDS.width, STAGE_BOUNDS.motionY + STAGE_BOUNDS.motionH + 12);
-  ctx.clip();
+  // NO harsh rectangular ctx.clip()! Full-bleed continuous stage with generous bottom margin
+  // so camera zooms and transitions NEVER razor-slice graphics above subtitles!
+  drawParallaxGhostBackdrop(ctx, scene, art, progress);
 
   applyCameraTransform(ctx, scene.camera, progress, scene.durationSec);
 
-  // Kinetic headline sits at top of the 65% stage (skip duplicate header on full-stage kinetic_slam_headline)
-  let bodyTopY = STAGE_BOUNDS.motionY + 18;
+  let bodyTopY = STAGE_BOUNDS.motionY + 14;
   if (scene.moduleType !== 'kinetic_slam_headline') {
     bodyTopY = drawSceneHeader(
       ctx,
@@ -36,15 +73,15 @@ function drawSingleSceneStage(
       scene.highlightWord,
       progress,
       STAGE_BOUNDS.motionCenterX,
-      STAGE_BOUNDS.motionY + 14,
+      STAGE_BOUNDS.motionY + 8,
       STAGE_BOUNDS.motionW - 24
     );
   }
 
   const bodyBox = {
-    x: STAGE_BOUNDS.motionX + 8,
+    x: STAGE_BOUNDS.motionX + 10,
     y: bodyTopY,
-    w: STAGE_BOUNDS.motionW - 16,
+    w: STAGE_BOUNDS.motionW - 20,
     h: Math.max(360, STAGE_BOUNDS.motionY + STAGE_BOUNDS.motionH - bodyTopY),
   };
 
@@ -72,7 +109,6 @@ export function findActiveSceneIndex(scenes: SceneSpec[], timeSec: number): numb
 
 /**
  * Pure deterministic 1080x1920 frame renderer.
- * Renders identical pixels for 60fps Live Preview, Vision-Critic Contact Sheets, and WebCodecs H.264 Export.
  */
 export function renderProjectFrame(
   ctx: CanvasRenderingContext2D,
@@ -93,7 +129,7 @@ export function renderProjectFrame(
   // 1. Multi-layer animated background (continuous across whole video)
   renderAnimatedBackground(ctx, art, t, activeIdx);
 
-  // 2. Scene stage with smooth cinematic transition overlap
+  // 2. Full-bleed motion graphics stage with smooth cinematic transition overlap
   const transDur = APP_CONFIG.video.transitionDurationSec;
   const timeIntoScene = t - activeScene.startSec;
 
@@ -104,42 +140,39 @@ export function renderProjectFrame(
       activeScene.transitionIn,
       transT,
       art,
-      () =>
-        drawSingleSceneStage(
-          ctx,
-          prevScene,
-          art,
-          prevScene.durationSec,
-          t,
-          assets
-        ),
-      () =>
-        drawSingleSceneStage(
-          ctx,
-          activeScene,
-          art,
-          timeIntoScene,
-          t,
-          assets
-        )
+      () => drawSingleSceneStage(ctx, prevScene, art, prevScene.durationSec, t, assets),
+      () => drawSingleSceneStage(ctx, activeScene, art, timeIntoScene, t, assets)
     );
   } else {
     drawSingleSceneStage(ctx, activeScene, art, timeIntoScene, t, assets);
   }
 
-  // 3. Subtle top progress hairline (native Shorts polish)
-  const globalProg = clamp(t / Math.max(0.1, project.totalDurationSec), 0, 1);
+  // 3. Soft seamless atmospheric floor gradient behind captions (replaces harsh hard clipping!)
   ctx.save();
-  ctx.fillStyle = hexToRgba(art.palette.textPrimary, 0.12);
-  ctx.fillRect(48, 86, STAGE_BOUNDS.width - 96, 6);
-  ctx.fillStyle = art.palette.primary;
-  ctx.fillRect(48, 86, (STAGE_BOUNDS.width - 96) * globalProg, 6);
+  const floorGrad = ctx.createLinearGradient(0, 1180, 0, STAGE_BOUNDS.height);
+  floorGrad.addColorStop(0, hexToRgba(art.palette.bgBase, 0));
+  floorGrad.addColorStop(0.28, hexToRgba(art.palette.bgBase, art.isDarkTheme ? 0.58 : 0.35));
+  floorGrad.addColorStop(0.65, hexToRgba(art.palette.bgBase, art.isDarkTheme ? 0.86 : 0.65));
+  floorGrad.addColorStop(1, hexToRgba(art.palette.bgBase, art.isDarkTheme ? 0.94 : 0.8));
+  ctx.fillStyle = floorGrad;
+  ctx.fillRect(0, 1180, STAGE_BOUNDS.width, STAGE_BOUNDS.height - 1180);
   ctx.restore();
 
-  // 4. Always-on Bold Karaoke Captions in the dedicated Lower-Middle Safe Band
+  // 4. Subtle top progress hairline
+  const globalProg = clamp(t / Math.max(0.1, project.totalDurationSec), 0, 1);
+  ctx.save();
+  ctx.fillStyle = hexToRgba(art.palette.textPrimary, 0.14);
+  drawRoundedRect(ctx, 56, 88, STAGE_BOUNDS.width - 112, 6, 3);
+  ctx.fill();
+  ctx.fillStyle = art.palette.primary;
+  drawRoundedRect(ctx, 56, 88, Math.max(8, (STAGE_BOUNDS.width - 112) * globalProg), 6, 3);
+  ctx.fill();
+  ctx.restore();
+
+  // 5. Always-on Bold Karaoke Captions in the dedicated Lower-Middle Safe Band
   renderBoldKaraokeCaptions(ctx, activeScene, art, t);
 
-  // 5. Optional TikTok / Shorts Safe-Zone Guide Overlay (preview inspection only, never exported!)
+  // 6. Optional TikTok / Shorts Safe-Zone Guide Overlay (preview inspection only)
   if (options?.showSafeZoneOverlay) {
     drawSafeZoneDebugOverlay(ctx);
   }
@@ -150,7 +183,6 @@ function drawSafeZoneDebugOverlay(ctx: CanvasRenderingContext2D): void {
   ctx.setLineDash([12, 10]);
   ctx.lineWidth = 3;
 
-  // Upper 65% Motion Stage outline
   ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
   ctx.strokeRect(
     STAGE_BOUNDS.motionX,
@@ -159,7 +191,6 @@ function drawSafeZoneDebugOverlay(ctx: CanvasRenderingContext2D): void {
     STAGE_BOUNDS.motionH
   );
 
-  // Bold Karaoke Caption band outline
   ctx.strokeStyle = 'rgba(250, 204, 21, 0.9)';
   ctx.strokeRect(
     STAGE_BOUNDS.captionX,
@@ -168,27 +199,21 @@ function drawSafeZoneDebugOverlay(ctx: CanvasRenderingContext2D): void {
     STAGE_BOUNDS.captionH
   );
 
-  // Right-side TikTok/Shorts UI danger zone
   ctx.fillStyle = 'rgba(244, 63, 94, 0.18)';
   ctx.fillRect(916, 1180, 164, 560);
-  // Bottom description danger zone
-  ctx.fillRect(0, 1575, 1080, 345);
+  ctx.fillRect(0, 1580, 1080, 340);
 
   ctx.setLineDash([]);
   ctx.fillStyle = '#38BDF8';
-  ctx.font = fontSpec(800, 24, 'JetBrains Mono');
+  ctx.font = fontSpec(700, 24, 'JetBrains Mono');
   ctx.textAlign = 'left';
-  ctx.fillText('MOTION STAGE (65%)', STAGE_BOUNDS.motionX + 12, STAGE_BOUNDS.motionY + 32);
+  ctx.fillText('MOTION STAGE (BORDERLESS)', STAGE_BOUNDS.motionX + 12, STAGE_BOUNDS.motionY + 32);
 
   ctx.fillStyle = '#FACC15';
   ctx.fillText('KARAOKE SAFE BAND', STAGE_BOUNDS.captionX + 12, STAGE_BOUNDS.captionY + 32);
   ctx.restore();
 }
 
-/**
- * Renders a crisp 3-column Contact Sheet PNG of all scene midpoints (up to 9 tiles)
- * for Stage 6's Gemini Vision-Critic pass.
- */
 export function renderContactSheet(
   project: ShortMakerProject,
   assets: AssetCache
@@ -229,9 +254,18 @@ export function renderContactSheet(
       const dx = c * tileW;
       const dy = r * tileH;
 
-      sCtx.drawImage(frameCanvas, 0, 0, STAGE_BOUNDS.width, STAGE_BOUNDS.height, dx, dy, tileW, tileH);
+      sCtx.drawImage(
+        frameCanvas,
+        0,
+        0,
+        STAGE_BOUNDS.width,
+        STAGE_BOUNDS.height,
+        dx,
+        dy,
+        tileW,
+        tileH
+      );
 
-      // Scene index badge for Gemini Vision referencing
       drawRoundedRect(sCtx, dx + 10, dy + 10, 72, 34, 8);
       sCtx.fillStyle = 'rgba(0, 0, 0, 0.82)';
       sCtx.fill();

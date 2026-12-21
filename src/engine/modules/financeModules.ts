@@ -1,6 +1,5 @@
 import {
   clamp,
-  drawCard,
   drawRoundedRect,
   easeOutCubic,
   easeOutExpo,
@@ -12,7 +11,8 @@ import {
 import { fitFontSize, fontSpec, truncateWithEllipsis } from '../typographyEngine';
 import {
   drawAccentGlowDot,
-  getSurfaceCardOpts,
+  drawGlassPanel,
+  drawStageAura,
   pickSeriesColor,
   safeArray,
   type ModuleRendererFn,
@@ -34,36 +34,39 @@ export const renderCandlestickChart: ModuleRendererFn = ({ ctx, scene, art, prog
     ]
   ).slice(0, 10);
 
-  drawCard(ctx, box.x, box.y + 10, box.w, box.h - 30, getSurfaceCardOpts(art));
-
-  // Header ticker strip
   const isUp = !changeText.trim().startsWith('-');
+  const badgeCol = isUp ? art.palette.success : art.palette.danger;
+  drawStageAura(ctx, box.x + box.w * 0.55, box.y + box.h * 0.45, 420, badgeCol, 0.16);
+
+  // Floating ticker bar (borderless!)
   ctx.save();
-  ctx.font = fontSpec(800, 38, art.fonts.mono);
+  ctx.font = fontSpec(800, 42, 'Outfit');
   ctx.fillStyle = art.palette.textPrimary;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
-  ctx.fillText(ticker.toUpperCase(), box.x + 40, box.y + 38);
+  ctx.fillText(ticker.toUpperCase(), box.x + 16, box.y + 16);
 
-  const badgeCol = isUp ? art.palette.success : art.palette.danger;
   ctx.font = fontSpec(800, 32, art.fonts.mono);
-  const cw = ctx.measureText(changeText).width + 38;
-  drawRoundedRect(ctx, box.x + box.w - cw - 40, box.y + 32, cw, 52, 12);
+  const cw = ctx.measureText(changeText).width + 44;
+  drawRoundedRect(ctx, box.x + box.w - cw - 16, box.y + 12, cw, 54, 999);
   ctx.fillStyle = hexToRgba(badgeCol, 0.22);
   ctx.fill();
+  ctx.strokeStyle = badgeCol;
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
   ctx.fillStyle = badgeCol;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(changeText, box.x + box.w - cw / 2 - 40, box.y + 58);
+  ctx.fillText(changeText, box.x + box.w - cw / 2 - 16, box.y + 39);
 
-  const gx = box.x + 44;
-  const gy = box.y + 122;
-  const gw = box.w - 88;
-  const gh = box.h - 196;
+  const gx = box.x + 20;
+  const gy = box.y + 104;
+  const gw = box.w - 40;
+  const gh = box.h - 150;
 
-  // Grid lines
-  ctx.strokeStyle = hexToRgba(art.palette.textPrimary, 0.08);
+  ctx.strokeStyle = hexToRgba(art.palette.textPrimary, 0.1);
   ctx.lineWidth = 1.5;
+  ctx.setLineDash([6, 10]);
   for (let i = 0; i <= 4; i++) {
     const y = gy + (gh / 4) * i;
     ctx.beginPath();
@@ -71,6 +74,7 @@ export const renderCandlestickChart: ModuleRendererFn = ({ ctx, scene, art, prog
     ctx.lineTo(gx + gw, y);
     ctx.stroke();
   }
+  ctx.setLineDash([]);
 
   const allVals = candles.flatMap((c) => [Number(c.h) || 50, Number(c.l) || 10]);
   const minV = Math.min(...allVals) * 0.92;
@@ -78,7 +82,7 @@ export const renderCandlestickChart: ModuleRendererFn = ({ ctx, scene, art, prog
   const toY = (v: number) => gy + gh - ((v - minV) / (maxV - minV)) * gh;
 
   const slotW = gw / candles.length;
-  const bodyW = Math.min(54, slotW * 0.58);
+  const bodyW = Math.min(58, slotW * 0.58);
 
   candles.forEach((c, idx) => {
     const p = springPop(stagger(progress, idx, 0.06, 0.28));
@@ -94,9 +98,8 @@ export const renderCandlestickChart: ModuleRendererFn = ({ ctx, scene, art, prog
     const yTop = toY(Math.max(o, cl));
     const yBot = toY(Math.min(o, cl));
     const yMid = (yTop + yBot) / 2;
-    const rectH = Math.max(12, (yBot - yTop) * p);
+    const rectH = Math.max(14, (yBot - yTop) * p);
 
-    // Wick
     ctx.strokeStyle = col;
     ctx.lineWidth = 5;
     ctx.beginPath();
@@ -104,16 +107,19 @@ export const renderCandlestickChart: ModuleRendererFn = ({ ctx, scene, art, prog
     ctx.lineTo(cx, lerp(yMid, toY(l), p));
     ctx.stroke();
 
-    // Body
-    drawRoundedRect(ctx, cx - bodyW / 2, yMid - rectH / 2, bodyW, rectH, 6);
+    ctx.save();
+    ctx.shadowColor = hexToRgba(col, 0.45);
+    ctx.shadowBlur = 18;
+    drawRoundedRect(ctx, cx - bodyW / 2, yMid - rectH / 2, bodyW, rectH, 8);
     ctx.fillStyle = col;
     ctx.fill();
+    ctx.restore();
   });
 
   ctx.restore();
 };
 
-export const renderMoneyFlow: ModuleRendererFn = ({ ctx, scene, art, progress, box }) => {
+export const renderMoneyFlow: ModuleRendererFn = ({ ctx, scene, art, progress, timeSec, box }) => {
   const sourceLabel = String(scene.moduleData.sourceLabel || 'INCOME');
   const amountText = String(scene.moduleData.amountText || '$1,000');
   const targets = safeArray<{ label: string; shareText: string; pct: number }>(
@@ -125,28 +131,27 @@ export const renderMoneyFlow: ModuleRendererFn = ({ ctx, scene, art, progress, b
     ]
   ).slice(0, 4);
 
-  const srcW = 300;
+  const srcW = 340;
   const srcH = 148;
   const srcX = box.x + (box.w - srcW) / 2;
-  const srcY = box.y + 24;
+  const srcY = box.y + 18;
 
   const srcP = springPop(clamp(progress / 0.25, 0, 1));
   ctx.save();
   ctx.translate(srcX + srcW / 2, srcY + srcH / 2);
   ctx.scale(srcP, srcP);
   ctx.translate(-(srcX + srcW / 2), -(srcY + srcH / 2));
-  drawCard(ctx, srcX, srcY, srcW, srcH, getSurfaceCardOpts(art, art.palette.success));
+  drawGlassPanel(ctx, srcX, srcY, srcW, srcH, art, { accent: art.palette.success });
   ctx.fillStyle = art.palette.textMuted;
-  ctx.font = fontSpec(700, 26, art.fonts.mono);
+  ctx.font = fontSpec(700, 24, art.fonts.mono);
   ctx.textAlign = 'center';
   ctx.fillText(truncateWithEllipsis(ctx, sourceLabel.toUpperCase(), srcW - 30), srcX + srcW / 2, srcY + 42);
   ctx.fillStyle = art.palette.success;
-  ctx.font = fontSpec(900, 48, art.fonts.mono);
+  ctx.font = fontSpec(800, 50, 'Outfit');
   ctx.fillText(truncateWithEllipsis(ctx, amountText, srcW - 24), srcX + srcW / 2, srcY + 104);
   ctx.restore();
 
-  // Destination cards + animated Bezier cash streams + moving coins
-  const targetY = box.y + box.h - 230;
+  const targetY = box.y + box.h - 220;
   const gap = 22;
   const tW = (box.w - gap * (targets.length - 1)) / targets.length;
   const tH = 190;
@@ -159,18 +164,16 @@ export const renderMoneyFlow: ModuleRendererFn = ({ ctx, scene, art, progress, b
     const col = pickSeriesColor(art, idx);
     const flowT = easeOutCubic(clamp((progress - 0.16 - idx * 0.08) / 0.45, 0, 1));
 
-    // Curved bezier conduit
     ctx.save();
-    ctx.strokeStyle = hexToRgba(col, 0.38);
+    ctx.strokeStyle = hexToRgba(col, 0.42);
     ctx.lineWidth = Math.max(8, (Number(tg.pct) || 30) * 0.34);
     ctx.beginPath();
     ctx.moveTo(scx, scy);
     ctx.bezierCurveTo(scx, scy + 130, tcx, targetY - 120, tcx, targetY);
     ctx.stroke();
 
-    // Animated flowing energy coin pulse along curve
-    for (let k = 0; k < 2; k++) {
-      const u = (progress * 1.4 + k * 0.5 + idx * 0.17) % 1;
+    for (let k = 0; k < 3; k++) {
+      const u = (timeSec * 0.65 + k * 0.33 + idx * 0.17) % 1;
       const omt = 1 - u;
       const px =
         omt * omt * omt * scx +
@@ -185,20 +188,19 @@ export const renderMoneyFlow: ModuleRendererFn = ({ ctx, scene, art, progress, b
       drawAccentGlowDot(ctx, px, py, 10, col);
     }
 
-    // Target bucket card
     ctx.translate(tcx, targetY + tH / 2);
-    ctx.scale(0.8 + 0.2 * flowT, 0.8 + 0.2 * flowT);
+    ctx.scale(0.84 + 0.16 * flowT, 0.84 + 0.16 * flowT);
     ctx.translate(-tcx, -(targetY + tH / 2));
-    drawCard(ctx, tx, targetY, tW, tH, getSurfaceCardOpts(art, col));
+    drawGlassPanel(ctx, tx, targetY, tW, tH, art, { accent: col });
 
     ctx.fillStyle = col;
-    ctx.font = fontSpec(900, 42, art.fonts.mono);
+    ctx.font = fontSpec(800, 44, 'Outfit');
     ctx.textAlign = 'center';
-    ctx.fillText(truncateWithEllipsis(ctx, String(tg.shareText || `${tg.pct}%`), tW - 20), tcx, targetY + 72);
+    ctx.fillText(truncateWithEllipsis(ctx, String(tg.shareText || `${tg.pct}%`), tW - 20), tcx, targetY + 76);
 
     ctx.fillStyle = art.palette.textPrimary;
     ctx.font = fontSpec(700, 28, art.fonts.body);
-    ctx.fillText(truncateWithEllipsis(ctx, String(tg.label || ''), tW - 22), tcx, targetY + 132);
+    ctx.fillText(truncateWithEllipsis(ctx, String(tg.label || ''), tW - 22), tcx, targetY + 136);
     ctx.restore();
   });
 };
@@ -210,70 +212,72 @@ export const renderMultiplierCalc: ModuleRendererFn = ({ ctx, scene, art, progre
   const subNote = String(scene.moduleData.subNote || 'COMPOUND GROWTH');
 
   const p1 = springPop(clamp(progress / 0.28, 0, 1));
-  const p2 = springPop(clamp((progress - 0.2) / 0.28, 0, 1));
-  const p3 = springPop(clamp((progress - 0.42) / 0.34, 0, 1));
+  const p2 = springPop(clamp((progress - 0.18) / 0.28, 0, 1));
+  const p3 = springPop(clamp((progress - 0.4) / 0.34, 0, 1));
 
-  // Top equation row: Base Card  x  Factor Card
-  const topY = box.y + 36;
-  const halfW = (box.w - 36) / 2;
-  const topH = 220;
+  const topY = box.y + 24;
+  const halfW = (box.w - 32) / 2;
+  const topH = 200;
 
   ctx.save();
   ctx.translate(box.x + halfW / 2, topY + topH / 2);
   ctx.scale(p1, p1);
-  drawCard(ctx, -halfW / 2, -topH / 2, halfW, topH, getSurfaceCardOpts(art));
+  drawGlassPanel(ctx, -halfW / 2, -topH / 2, halfW, topH, art);
   ctx.fillStyle = art.palette.textMuted;
-  ctx.font = fontSpec(700, 24, art.fonts.mono);
+  ctx.font = fontSpec(700, 23, art.fonts.mono);
   ctx.textAlign = 'center';
-  ctx.fillText('INPUT', 0, -48);
-  const s1 = fitFontSize(ctx, baseText, art.fonts.mono, 900, halfW - 36, 56, 30);
-  ctx.font = fontSpec(900, s1, art.fonts.mono);
+  ctx.fillText('INPUT', 0, -44);
+  const s1 = fitFontSize(ctx, baseText, 'Outfit', 800, halfW - 36, 56, 30);
+  ctx.font = fontSpec(800, s1, 'Outfit');
   ctx.fillStyle = art.palette.textPrimary;
   ctx.fillText(baseText, 0, 22);
   ctx.restore();
 
   ctx.save();
-  ctx.translate(box.x + halfW + 36 + halfW / 2, topY + topH / 2);
+  ctx.translate(box.x + halfW + 32 + halfW / 2, topY + topH / 2);
   ctx.scale(p2, p2);
-  drawCard(ctx, -halfW / 2, -topH / 2, halfW, topH, getSurfaceCardOpts(art, art.palette.secondary));
+  drawGlassPanel(ctx, -halfW / 2, -topH / 2, halfW, topH, art, { accent: art.palette.secondary });
   ctx.fillStyle = art.palette.secondary;
-  ctx.font = fontSpec(700, 24, art.fonts.mono);
+  ctx.font = fontSpec(700, 23, art.fonts.mono);
   ctx.textAlign = 'center';
-  ctx.fillText('MULTIPLIER', 0, -48);
-  const s2 = fitFontSize(ctx, factorText, art.fonts.mono, 900, halfW - 36, 56, 30);
-  ctx.font = fontSpec(900, s2, art.fonts.mono);
+  ctx.fillText('MULTIPLIER', 0, -44);
+  const s2 = fitFontSize(ctx, factorText, 'Outfit', 800, halfW - 36, 56, 30);
+  ctx.font = fontSpec(800, s2, 'Outfit');
   ctx.fillStyle = art.palette.textPrimary;
   ctx.fillText(factorText, 0, 22);
   ctx.restore();
 
-  // Animated downward arrow
-  const arrowY = topY + topH + 38;
+  const arrowY = topY + topH + 34;
   ctx.save();
   ctx.strokeStyle = art.palette.accent;
   ctx.lineWidth = 7;
+  ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(box.x + box.w / 2, arrowY - 12);
-  ctx.lineTo(box.x + box.w / 2, arrowY + 46);
-  ctx.moveTo(box.x + box.w / 2 - 20, arrowY + 26);
-  ctx.lineTo(box.x + box.w / 2, arrowY + 48);
-  ctx.lineTo(box.x + box.w / 2 + 20, arrowY + 26);
+  ctx.moveTo(box.x + box.w / 2, arrowY - 10);
+  ctx.lineTo(box.x + box.w / 2, arrowY + 42);
+  ctx.moveTo(box.x + box.w / 2 - 20, arrowY + 22);
+  ctx.lineTo(box.x + box.w / 2, arrowY + 44);
+  ctx.lineTo(box.x + box.w / 2 + 20, arrowY + 22);
   ctx.stroke();
   ctx.restore();
 
-  // Hero Result Card
-  const resY = arrowY + 74;
-  const resH = Math.max(250, box.y + box.h - resY - 26);
+  const resY = arrowY + 68;
+  const resH = Math.max(240, box.y + box.h - resY - 18);
+  drawStageAura(ctx, box.x + box.w / 2, resY + resH / 2, 360, art.palette.success, 0.24);
+
   ctx.save();
   ctx.translate(box.x + box.w / 2, resY + resH / 2);
   ctx.scale(p3, p3);
-  drawCard(ctx, -box.w / 2, -resH / 2, box.w, resH, getSurfaceCardOpts(art, art.palette.accent));
+  drawGlassPanel(ctx, -box.w / 2, -resH / 2, box.w, resH, art, { accent: art.palette.success });
   ctx.fillStyle = art.palette.accent;
-  ctx.font = fontSpec(800, 28, art.fonts.mono);
+  ctx.font = fontSpec(800, 26, art.fonts.mono);
   ctx.textAlign = 'center';
   ctx.fillText(truncateWithEllipsis(ctx, subNote.toUpperCase(), box.w - 80), 0, -resH * 0.25);
 
-  const s3 = fitFontSize(ctx, resultText, art.fonts.mono, 900, box.w - 88, 108, 46);
-  ctx.font = fontSpec(900, s3, art.fonts.mono);
+  const s3 = fitFontSize(ctx, resultText, 'Outfit', 900, box.w - 88, 114, 48);
+  ctx.font = fontSpec(900, s3, 'Outfit');
+  ctx.shadowColor = hexToRgba(art.palette.success, 0.4);
+  ctx.shadowBlur = 26;
   ctx.fillStyle = art.palette.success;
   ctx.fillText(resultText, 0, 26);
   ctx.restore();
@@ -287,58 +291,61 @@ export const renderPortfolioPie: ModuleRendererFn = ({ ctx, scene, art, progress
   ]).slice(0, 5);
 
   const total = slices.reduce((a, b) => a + Math.max(1, Number(b.pct) || 10), 0);
-  drawCard(ctx, box.x, box.y + 10, box.w, box.h - 30, getSurfaceCardOpts(art));
-
   const cx = box.x + box.w / 2;
-  const cy = box.y + box.h * 0.38;
-  const radius = Math.min(box.w * 0.3, box.h * 0.28);
+  const cy = box.y + box.h * 0.37;
+  const radius = Math.min(box.w * 0.31, box.h * 0.3);
   const sweepAll = easeOutExpo(clamp((progress - 0.06) / 0.56, 0, 1)) * Math.PI * 2;
+
+  drawStageAura(ctx, cx, cy, radius * 1.8, art.palette.primary, 0.22);
 
   let curA = -Math.PI / 2;
   slices.forEach((sl, idx) => {
     const share = (Math.max(1, Number(sl.pct) || 10) / total) * sweepAll;
     const midA = curA + share / 2;
-    const explode = idx === 0 ? 14 : 4;
+    const explode = idx === 0 ? 18 : 5;
     const col = pickSeriesColor(art, idx);
 
     ctx.save();
+    ctx.shadowColor = hexToRgba(col, 0.35);
+    ctx.shadowBlur = 22;
     ctx.beginPath();
     ctx.moveTo(cx + Math.cos(midA) * explode, cy + Math.sin(midA) * explode);
     ctx.arc(cx + Math.cos(midA) * explode, cy + Math.sin(midA) * explode, radius, curA, curA + share);
     ctx.closePath();
     ctx.fillStyle = col;
     ctx.fill();
-    ctx.strokeStyle = art.palette.surface;
-    ctx.lineWidth = 5;
+    ctx.strokeStyle = art.palette.bgBase;
+    ctx.lineWidth = 6;
     ctx.stroke();
     ctx.restore();
     curA += share;
   });
 
-  // Legend pills below pie
+  // Floating glass legend pills
   const legY = cy + radius + 54;
   const cols = 2;
-  const cellW = (box.w - 96) / cols;
+  const cellW = (box.w - 28) / cols;
   slices.forEach((sl, idx) => {
     const r = Math.floor(idx / cols);
     const c = idx % cols;
-    const lx = box.x + 48 + c * cellW;
-    const ly = legY + r * 62;
+    const lx = box.x + c * (cellW + 20);
+    const ly = legY + r * 72;
     const col = pickSeriesColor(art, idx);
 
     ctx.save();
-    drawRoundedRect(ctx, lx, ly, 26, 26, 7);
+    drawGlassPanel(ctx, lx, ly, cellW - 8, 56, art, { radius: 16 });
+    drawRoundedRect(ctx, lx + 16, ly + 15, 26, 26, 8);
     ctx.fillStyle = col;
     ctx.fill();
 
     ctx.fillStyle = art.palette.textPrimary;
-    ctx.font = fontSpec(700, 28, art.fonts.body);
+    ctx.font = fontSpec(700, 26, art.fonts.body);
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText(
-      truncateWithEllipsis(ctx, `${sl.label} (${Math.round(Number(sl.pct) || 0)}%)`, cellW - 44),
-      lx + 38,
-      ly + 14
+      truncateWithEllipsis(ctx, `${sl.label} (${Math.round(Number(sl.pct) || 0)}%)`, cellW - 72),
+      lx + 54,
+      ly + 29
     );
     ctx.restore();
   });

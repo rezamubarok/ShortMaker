@@ -1,8 +1,25 @@
 import type { ArtDirectionSpec } from '../types/motion';
 import { clamp, drawRoundedRect, easeOutCubic, hexToRgba, lerp, springPop } from './mathAndSpring';
 
+const MAX_LOADED_WEIGHT: Record<string, number> = {
+  'Outfit': 900,
+  'Playfair Display': 900,
+  'Bricolage Grotesque': 800,
+  'Plus Jakarta Sans': 800,
+  'JetBrains Mono': 800,
+  'Space Grotesk': 700,
+  'Oswald': 700,
+  'Caveat': 700,
+};
+
+/**
+ * Clamps requested font weight to the exact weights actually loaded by Google Fonts,
+ * preventing browser faux-bold synthesis that makes canvas typography look squashed ("gepeng").
+ */
 export function fontSpec(weight: number, sizePx: number, family: string): string {
-  return `${weight} ${Math.round(sizePx)}px "${family}", "Plus Jakarta Sans", system-ui, sans-serif`;
+  const maxW = MAX_LOADED_WEIGHT[family] ?? 800;
+  const safeW = Math.max(500, Math.min(maxW, Math.round(weight / 100) * 100));
+  return `${safeW} ${Math.round(sizePx)}px "${family}", "Outfit", "Plus Jakarta Sans", system-ui, sans-serif`;
 }
 
 export function wrapTextLines(
@@ -49,7 +66,7 @@ export function truncateWithEllipsis(
 }
 
 /**
- * Binary-search auto-fitting font size so text NEVER overflows or clips its bounding box.
+ * Binary-search auto-fitting font size so text NEVER overflows or gets squashed.
  */
 export function fitFontSize(
   ctx: CanvasRenderingContext2D,
@@ -77,8 +94,8 @@ export function fitFontSize(
 }
 
 /**
- * Draws the standardized crisp scene header pill + kinetic display headline inside the top
- * of the 65% Primary Motion Graphics Stage, with directional motion blur on entry!
+ * Draws the cinematic scene header (subtle kicker pill + proportional kinetic display title)
+ * with directional motion-blur entrance and crisp contrast.
  */
 export function drawSceneHeader(
   ctx: CanvasRenderingContext2D,
@@ -91,47 +108,51 @@ export function drawSceneHeader(
   topY: number,
   maxWidth: number
 ): number {
-  const p = clamp(progress / 0.24, 0, 1);
+  const p = clamp(progress / 0.22, 0, 1);
   const eased = easeOutCubic(p);
-  const entryOffsetY = lerp(34, 0, eased);
-  const blurTrail = (1 - eased) * 16;
+  const entryOffsetY = lerp(28, 0, eased);
+  const blurTrail = (1 - eased) * 14;
 
   let cursorY = topY;
 
-  // Optional crisp sublabel tag pill
   if (sublabel && sublabel.trim().length > 0) {
-    const tagP = springPop(clamp(progress / 0.18, 0, 1));
+    const tagP = springPop(clamp(progress / 0.16, 0, 1));
     ctx.save();
-    ctx.font = fontSpec(700, 26, art.fonts.mono);
+    ctx.font = fontSpec(700, 24, art.fonts.mono);
     const labelText = sublabel.toUpperCase();
-    const tw = Math.min(maxWidth - 40, ctx.measureText(labelText).width + 38);
-    const th = 44;
+    const tw = Math.min(maxWidth - 60, ctx.measureText(labelText).width + 44);
+    const th = 42;
     ctx.translate(centerX, cursorY + th / 2);
-    ctx.scale(0.85 + 0.15 * tagP, 0.85 + 0.15 * tagP);
+    ctx.scale(0.88 + 0.12 * tagP, 0.88 + 0.12 * tagP);
     ctx.globalAlpha = clamp(p * 1.4, 0, 1);
 
     drawRoundedRect(ctx, -tw / 2, -th / 2, tw, th, 999);
-    ctx.fillStyle = hexToRgba(art.palette.primary, art.isDarkTheme ? 0.2 : 0.14);
+    ctx.fillStyle = hexToRgba(art.palette.primary, art.isDarkTheme ? 0.18 : 0.13);
     ctx.fill();
-    ctx.strokeStyle = hexToRgba(art.palette.primary, 0.65);
+    ctx.strokeStyle = hexToRgba(art.palette.primary, 0.55);
     ctx.lineWidth = 2;
     ctx.stroke();
+
+    // Small glowing live dot inside pill
+    ctx.fillStyle = art.palette.accent;
+    ctx.beginPath();
+    ctx.arc(-tw / 2 + 18, 0, 4.5, 0, Math.PI * 2);
+    ctx.fill();
 
     ctx.fillStyle = art.isDarkTheme ? art.palette.primary : art.palette.textPrimary;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(truncateWithEllipsis(ctx, labelText, tw - 24), 0, 1);
+    ctx.fillText(truncateWithEllipsis(ctx, labelText, tw - 36), 5, 1);
     ctx.restore();
 
-    cursorY += th + 18;
+    cursorY += th + 16;
   }
 
-  // Kinetic display headline (auto-fitted, max 2 lines, directional motion-blur ghost trail on entrance)
   ctx.save();
-  const baseSize = fitFontSize(ctx, headline, art.fonts.display, 800, maxWidth * 1.55, 68, 42);
+  const baseSize = fitFontSize(ctx, headline, art.fonts.display, 800, maxWidth * 1.6, 66, 40);
   ctx.font = fontSpec(800, baseSize, art.fonts.display);
   const lines = wrapTextLines(ctx, headline, maxWidth, 2);
-  const lineHeight = baseSize * 1.12;
+  const lineHeight = baseSize * 1.18;
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
@@ -141,37 +162,45 @@ export function drawSceneHeader(
   lines.forEach((line, li) => {
     const y = cursorY + li * lineHeight + entryOffsetY;
 
-    // Directional motion blur ghost samples during fast entrance
     if (blurTrail > 1.5) {
       ctx.save();
-      ctx.globalAlpha = 0.22 * eased;
+      ctx.globalAlpha = 0.2 * eased;
       ctx.fillStyle = art.palette.primary;
       ctx.fillText(line, centerX, y + blurTrail);
-      ctx.globalAlpha = 0.12 * eased;
-      ctx.fillText(line, centerX, y + blurTrail * 2);
       ctx.restore();
     }
 
     ctx.save();
     ctx.globalAlpha = clamp(eased * 1.25, 0, 1);
+    if (art.isDarkTheme) {
+      ctx.shadowColor = 'rgba(0,0,0,0.45)';
+      ctx.shadowBlur = 18;
+      ctx.shadowOffsetY = 6;
+    }
 
-    // Highlight matching keyword if present
     if (highlightLower && line.toLowerCase().includes(highlightLower)) {
       const words = line.split(' ');
       const spaceW = ctx.measureText(' ').width;
-      const totalW = words.reduce((acc, w) => acc + ctx.measureText(w).width, 0) + spaceW * Math.max(0, words.length - 1);
+      const totalW =
+        words.reduce((acc, w) => acc + ctx.measureText(w).width, 0) +
+        spaceW * Math.max(0, words.length - 1);
       let wx = centerX - totalW / 2;
       ctx.textAlign = 'left';
 
       words.forEach((w) => {
         const ww = ctx.measureText(w).width;
-        const isMatch = w.toLowerCase().replace(/[^a-z0-9]/gi, '') === highlightLower.replace(/[^a-z0-9]/gi, '');
+        const isMatch =
+          w.toLowerCase().replace(/[^a-z0-9]/gi, '') ===
+          highlightLower.replace(/[^a-z0-9]/gi, '');
         if (isMatch) {
           const sweep = easeOutCubic(clamp((progress - 0.1) / 0.22, 0, 1));
-          drawRoundedRect(ctx, wx - 10, y - 4, (ww + 20) * sweep, baseSize * 1.06, 12);
-          ctx.fillStyle = hexToRgba(art.palette.accent, art.isDarkTheme ? 0.28 : 0.72);
+          ctx.save();
+          ctx.shadowBlur = 0;
+          drawRoundedRect(ctx, wx - 6, y + baseSize * 1.06, (ww + 12) * sweep, 7, 4);
+          ctx.fillStyle = art.palette.accent;
           ctx.fill();
-          ctx.fillStyle = art.isDarkTheme ? art.palette.accent : art.palette.textPrimary;
+          ctx.restore();
+          ctx.fillStyle = art.isDarkTheme ? art.palette.accent : art.palette.primary;
         } else {
           ctx.fillStyle = art.palette.textPrimary;
         }
@@ -187,13 +216,15 @@ export function drawSceneHeader(
   });
 
   ctx.restore();
-  return cursorY + lines.length * lineHeight + 24;
+  return cursorY + lines.length * lineHeight + 22;
 }
 
-export function formatAnimatedNumber(value: number, prefix = '', suffix = ''): string {
+export function formatAnimatedNumber(value: number, prefix = '', suffix = '', targetIsInt?: boolean): string {
   const abs = Math.abs(value);
   let formatted: string;
-  if (abs >= 1000 && Number.isInteger(Math.round(value))) {
+  if (targetIsInt) {
+    formatted = Math.round(value).toLocaleString('en-US');
+  } else if (abs >= 1000 && Number.isInteger(Math.round(value))) {
     formatted = Math.round(value).toLocaleString('en-US');
   } else if (Math.abs(value - Math.round(value)) > 0.05) {
     formatted = value.toFixed(1);

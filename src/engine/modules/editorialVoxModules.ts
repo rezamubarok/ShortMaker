@@ -82,6 +82,21 @@ export const renderNewspaperHighlighter: ModuleRendererFn = ({ ctx, scene, art, 
     ctx.fillText(ln, box.x + 46, ly);
   });
 
+  // Authentic faint 2-column Vox editorial article skeleton below the highlighted excerpt
+  const skelTop = cardY + 174 + lines.length * 68 + 30;
+  const skelBottom = cardY + cardH - 116;
+  if (skelBottom - skelTop > 48) {
+    ctx.fillStyle = 'rgba(28, 25, 23, 0.11)';
+    const colGap = 32;
+    const colW = (box.w - 92 - colGap) / 2;
+    for (let y = skelTop; y < skelBottom - 16; y += 26) {
+      drawRoundedRect(ctx, box.x + 46, y, colW * (y % 52 === 0 ? 0.92 : 0.78), 11, 4);
+      ctx.fill();
+      drawRoundedRect(ctx, box.x + 46 + colW + colGap, y, colW * (y % 52 === 0 ? 0.84 : 0.95), 11, 4);
+      ctx.fill();
+    }
+  }
+
   // Bottom editorial red underline + source stamp
   drawRoundedRect(ctx, box.x + 46, cardY + cardH - 86, 280, 48, 6);
   ctx.fillStyle = '#D9381E';

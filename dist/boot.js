@@ -1,5 +1,5 @@
 (function () {
-  var tag = 'v1.0.0';
+  var tag = 'v1.1.0';
   var primaryBase = 'https://cdn.jsdelivr.net/gh/rezamubarok/ShortMaker@' + tag + '/dist';
   var fallbackBase = 'https://cdn.jsdelivr.net/gh/rezamubarok/ShortMaker@main/dist';
   var bust = '?v=' + encodeURIComponent(tag);

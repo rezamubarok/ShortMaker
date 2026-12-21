@@ -1,22 +1,16 @@
 import {
   clamp,
-  drawCard,
   drawRoundedRect,
-  easeOutCubic,
   hexToRgba,
   springPop,
   stagger,
 } from '../mathAndSpring';
 import { drawVectorIcon } from '../svgVectorRenderer';
 import { fontSpec, truncateWithEllipsis, wrapTextLines } from '../typographyEngine';
-import { getSurfaceCardOpts, type ModuleRendererFn } from './types';
+import { drawGlassPanel, drawStageAura, type ModuleRendererFn } from './types';
 
 type CharacterMood = 'happy' | 'shocked' | 'thinking' | 'stressed' | 'confident';
 
-/**
- * Draws a charming Kurzgesagt-inspired flat-vector character with deterministic breathing,
- * blinking, head tilt, arm gestures, and expressive brows/mouths!
- */
 function drawFlatCharacter(
   ctx: CanvasRenderingContext2D,
   cx: number,
@@ -28,9 +22,8 @@ function drawFlatCharacter(
   timeSec: number,
   progress: number
 ): void {
-  const breathe = Math.sin(timeSec * 3.2) * 5;
-  const headTilt = Math.sin(timeSec * 2.1) * 0.055;
-  // Blink cleanly every ~2.8s deterministically
+  const breathe = Math.sin(timeSec * 3.2) * 6;
+  const headTilt = Math.sin(timeSec * 2.1) * 0.06;
   const blinkCycle = (timeSec % 2.8) / 2.8;
   const isBlinking = blinkCycle > 0.93;
 
@@ -38,47 +31,68 @@ function drawFlatCharacter(
   ctx.translate(cx, cy + breathe);
   ctx.scale(scale, scale);
 
-  // Soft floor shadow oval
-  ctx.fillStyle = 'rgba(0,0,0,0.22)';
+  // Comic motion burst lines behind shocked/stressed characters!
+  if (mood === 'shocked' || mood === 'stressed') {
+    ctx.save();
+    ctx.strokeStyle = hexToRgba(accentColor, 0.55);
+    ctx.lineWidth = 6;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 8; i++) {
+      const ang = -Math.PI * 0.92 + (i / 7) * Math.PI * 0.84;
+      const r1 = 104 + Math.sin(timeSec * 9 + i) * 6;
+      const r2 = r1 + 26;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(ang) * r1, -52 + Math.sin(ang) * r1);
+      ctx.lineTo(Math.cos(ang) * r2, -52 + Math.sin(ang) * r2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // Soft studio ground shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.28)';
   ctx.beginPath();
-  ctx.ellipse(0, 155, 110, 20, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 158, 114, 22, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Expressive arms behind torso
-  const armWave = Math.sin(timeSec * 5.2) * 0.18;
-  const leftArmAng = mood === 'shocked' || mood === 'stressed' ? -2.35 + armWave : -0.6 + armWave * 0.5;
-  const rightArmAng =
-    mood === 'confident' || mood === 'happy'
-      ? 2.25 - armWave
-      : mood === 'thinking'
-        ? 1.55
-        : 0.65 - armWave * 0.5;
+  const armWave = Math.sin(timeSec * 5.2) * 0.14;
+  // Angle is measured from +X (right) / -X (left); negative lifts arm UPWARD outward!
+  const leftArmUp = mood === 'shocked' || mood === 'stressed' ? -0.92 + armWave : 0.52 + armWave * 0.4;
+  const rightArmUp =
+    mood === 'shocked' || mood === 'stressed'
+      ? -0.92 - armWave
+      : mood === 'confident' || mood === 'happy'
+        ? -0.78 - armWave
+        : 0.48 - armWave * 0.4;
 
-  const drawArm = (side: -1 | 1, angle: number) => {
+  const drawArm = (side: -1 | 1, elevAngle: number) => {
     ctx.save();
-    ctx.translate(side * 66, 36);
-    ctx.rotate(angle);
+    ctx.translate(side * 68, 38);
+    const ex = side * Math.cos(elevAngle) * 66;
+    const ey = Math.sin(elevAngle) * 66;
     ctx.strokeStyle = shirtColor;
-    ctx.lineWidth = 28;
+    ctx.lineWidth = 26;
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(0, 0);
-    ctx.lineTo(side * 58, 44);
+    ctx.lineTo(ex, ey);
     ctx.stroke();
 
-    // Hand dot
     ctx.fillStyle = '#FCD3A8';
     ctx.beginPath();
-    ctx.arc(side * 64, 48, 17, 0, Math.PI * 2);
+    ctx.arc(ex + side * 6, ey + Math.sin(elevAngle) * 6, 16, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   };
 
-  drawArm(-1, leftArmAng);
-  drawArm(1, rightArmAng);
+  drawArm(-1, leftArmUp);
+  drawArm(1, rightArmUp);
 
-  // Rounded geometric torso
-  ctx.fillStyle = shirtColor;
+  // Shaded torso
+  const torsoGrad = ctx.createLinearGradient(-75, 16, 75, 150);
+  torsoGrad.addColorStop(0, shirtColor);
+  torsoGrad.addColorStop(1, hexToRgba(shirtColor, 0.72));
+  ctx.fillStyle = torsoGrad;
   ctx.beginPath();
   ctx.moveTo(-74, 148);
   ctx.quadraticCurveTo(-80, 18, 0, 14);
@@ -86,7 +100,6 @@ function drawFlatCharacter(
   ctx.closePath();
   ctx.fill();
 
-  // Collar / accent stripe
   ctx.fillStyle = accentColor;
   ctx.beginPath();
   ctx.moveTo(-26, 20);
@@ -95,31 +108,26 @@ function drawFlatCharacter(
   ctx.closePath();
   ctx.fill();
 
-  // Head group
   ctx.save();
   ctx.translate(0, -56);
   ctx.rotate(headTilt);
 
-  // Hair / cap silhouette
   ctx.fillStyle = '#1E293B';
   ctx.beginPath();
   ctx.arc(0, -14, 72, Math.PI, 0);
   ctx.fill();
 
-  // Face circle
   ctx.fillStyle = '#FCD3A8';
   ctx.beginPath();
   ctx.arc(0, 0, 68, 0, Math.PI * 2);
   ctx.fill();
 
-  // Blush cheeks
   ctx.fillStyle = 'rgba(244, 63, 94, 0.25)';
   ctx.beginPath();
   ctx.ellipse(-36, 16, 13, 8, 0, 0, Math.PI * 2);
   ctx.ellipse(36, 16, 13, 8, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Eyes
   const eyeY = -4;
   [-24, 24].forEach((ex) => {
     if (isBlinking) {
@@ -150,7 +158,6 @@ function drawFlatCharacter(
     }
   });
 
-  // Eyebrows
   ctx.strokeStyle = '#1E293B';
   ctx.lineWidth = 6;
   ctx.lineCap = 'round';
@@ -170,7 +177,6 @@ function drawFlatCharacter(
     ctx.stroke();
   }
 
-  // Mouth
   ctx.strokeStyle = '#0F172A';
   ctx.fillStyle = '#0F172A';
   ctx.lineWidth = 5.5;
@@ -195,7 +201,6 @@ function drawFlatCharacter(
     ctx.stroke();
   }
 
-  // Stress sweat drop or spark indicator
   if (mood === 'stressed' && progress > 0.2) {
     ctx.fillStyle = '#38BDF8';
     ctx.beginPath();
@@ -208,34 +213,44 @@ function drawFlatCharacter(
 }
 
 export const renderFlatCharacterReact: ModuleRendererFn = ({ ctx, scene, art, progress, timeSec, box }) => {
-  const mood = (String(scene.moduleData.mood || 'shocked') as CharacterMood);
+  const mood = String(scene.moduleData.mood || 'shocked') as CharacterMood;
   const speechBubble = String(scene.moduleData.speechBubble || '');
   const label = String(scene.moduleData.label || '');
   const accessory = String(scene.moduleData.accessory || 'bulb');
 
-  drawCard(ctx, box.x, box.y + 10, box.w, box.h - 30, getSurfaceCardOpts(art));
-
   const cx = box.x + box.w / 2;
-  const charY = box.y + box.h * 0.58;
+  const charY = box.y + box.h * 0.56;
   const p = springPop(clamp(progress / 0.34, 0, 1));
 
-  // Floating accessory icon top-right of character
-  drawVectorIcon(ctx, accessory, cx + 225, charY - 190, 72, art, clamp((progress - 0.2) / 0.32, 0, 1));
+  // Borderless studio spotlight halo behind character!
+  drawStageAura(ctx, cx, charY - 20, 390, art.palette.primary, 0.28);
 
-  drawFlatCharacter(ctx, cx, charY, 1.42 * p, mood, art.palette.primary, art.palette.accent, timeSec, progress);
+  drawVectorIcon(ctx, accessory, cx + 235, charY - 195, 76, art, clamp((progress - 0.18) / 0.32, 0, 1));
+  drawFlatCharacter(ctx, cx, charY, 1.52 * p, mood, art.palette.primary, art.palette.accent, timeSec, progress);
 
   if (speechBubble) {
     const bp = springPop(clamp((progress - 0.16) / 0.28, 0, 1));
     ctx.save();
-    ctx.translate(cx - 80, box.y + 116);
+    ctx.translate(cx - 72, box.y + 92);
     ctx.scale(bp, bp);
-    const bw = Math.min(540, box.w - 220);
+    const bw = Math.min(560, box.w - 200);
     const bh = 112;
-    drawRoundedRect(ctx, -bw / 2, -bh / 2, bw, bh, 26);
+    ctx.shadowColor = hexToRgba(art.palette.accent, 0.4);
+    ctx.shadowBlur = 24;
+    drawRoundedRect(ctx, -bw / 2, -bh / 2, bw, bh, 28);
     ctx.fillStyle = art.palette.accent;
     ctx.fill();
+    // Speech bubble pointer tail toward character head
+    ctx.beginPath();
+    ctx.moveTo(24, bh / 2 - 4);
+    ctx.lineTo(54, bh / 2 + 26);
+    ctx.lineTo(68, bh / 2 - 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
     ctx.fillStyle = '#0F172A';
-    ctx.font = fontSpec(800, 30, art.fonts.body);
+    ctx.font = fontSpec(800, 31, art.fonts.body);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const lines = wrapTextLines(ctx, speechBubble, bw - 48, 2);
@@ -246,25 +261,27 @@ export const renderFlatCharacterReact: ModuleRendererFn = ({ ctx, scene, art, pr
   }
 
   if (label) {
-    ctx.fillStyle = art.palette.textMuted;
-    ctx.font = fontSpec(800, 28, art.fonts.mono);
+    drawGlassPanel(ctx, cx - 240, box.y + box.h - 84, 480, 56, art, { radius: 999 });
+    ctx.fillStyle = art.palette.textPrimary;
+    ctx.font = fontSpec(700, 26, art.fonts.mono);
     ctx.textAlign = 'center';
-    ctx.fillText(truncateWithEllipsis(ctx, label.toUpperCase(), box.w - 80), cx, box.y + box.h - 62);
+    ctx.textBaseline = 'middle';
+    ctx.fillText(truncateWithEllipsis(ctx, label.toUpperCase(), 420), cx, box.y + box.h - 56);
   }
 };
 
 export const renderCharacterVsCharacter: ModuleRendererFn = ({ ctx, scene, art, progress, timeSec, box }) => {
   const leftName = String(scene.moduleData.leftName || 'AGE 20');
-  const leftMood = (String(scene.moduleData.leftMood || 'happy') as CharacterMood);
+  const leftMood = String(scene.moduleData.leftMood || 'happy') as CharacterMood;
   const leftStat = String(scene.moduleData.leftStat || '3.2x');
   const rightName = String(scene.moduleData.rightName || 'AGE 30');
-  const rightMood = (String(scene.moduleData.rightMood || 'stressed') as CharacterMood);
+  const rightMood = String(scene.moduleData.rightMood || 'stressed') as CharacterMood;
   const rightStat = String(scene.moduleData.rightStat || '1.0x');
 
   const gap = 24;
   const colW = (box.w - gap) / 2;
-  const cardY = box.y + 18;
-  const cardH = box.h - 46;
+  const cardY = box.y + 12;
+  const cardH = box.h - 32;
 
   const drawPanel = (
     x: number,
@@ -275,12 +292,12 @@ export const renderCharacterVsCharacter: ModuleRendererFn = ({ ctx, scene, art, 
     delayIdx: number
   ) => {
     const p = springPop(stagger(progress, delayIdx, 0.14, 0.32));
-    drawCard(ctx, x, cardY, colW, cardH, getSurfaceCardOpts(art, col));
+    drawGlassPanel(ctx, x, cardY, colW, cardH, art, { accent: col });
 
     ctx.fillStyle = art.palette.textMuted;
     ctx.font = fontSpec(800, 28, art.fonts.mono);
     ctx.textAlign = 'center';
-    ctx.fillText(truncateWithEllipsis(ctx, name.toUpperCase(), colW - 36), x + colW / 2, cardY + 56);
+    ctx.fillText(truncateWithEllipsis(ctx, name.toUpperCase(), colW - 36), x + colW / 2, cardY + 54);
 
     drawFlatCharacter(
       ctx,
@@ -294,14 +311,14 @@ export const renderCharacterVsCharacter: ModuleRendererFn = ({ ctx, scene, art, 
       progress
     );
 
-    drawRoundedRect(ctx, x + 30, cardY + cardH - 110, colW - 60, 74, 18);
-    ctx.fillStyle = hexToRgba(col, 0.2);
+    drawRoundedRect(ctx, x + 30, cardY + cardH - 108, colW - 60, 74, 20);
+    ctx.fillStyle = hexToRgba(col, 0.22);
     ctx.fill();
     ctx.fillStyle = col;
-    ctx.font = fontSpec(900, 42, art.fonts.mono);
+    ctx.font = fontSpec(800, 44, 'Outfit');
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(truncateWithEllipsis(ctx, stat, colW - 84), x + colW / 2, cardY + cardH - 72);
+    ctx.fillText(truncateWithEllipsis(ctx, stat, colW - 84), x + colW / 2, cardY + cardH - 70);
   };
 
   drawPanel(box.x, leftName, leftMood, leftStat, art.palette.success, 0);
@@ -309,20 +326,20 @@ export const renderCharacterVsCharacter: ModuleRendererFn = ({ ctx, scene, art, 
 };
 
 export const renderCharacterWithProp: ModuleRendererFn = ({ ctx, scene, art, progress, timeSec, box }) => {
-  const mood = (String(scene.moduleData.mood || 'confident') as CharacterMood);
+  const mood = String(scene.moduleData.mood || 'confident') as CharacterMood;
   const prop = String(scene.moduleData.prop || 'rocket');
   const calloutText = String(scene.moduleData.calloutText || 'LEVEL UP');
-
-  drawCard(ctx, box.x, box.y + 10, box.w, box.h - 30, getSurfaceCardOpts(art));
 
   const p1 = springPop(clamp(progress / 0.3, 0, 1));
   const p2 = springPop(clamp((progress - 0.18) / 0.32, 0, 1));
 
+  drawStageAura(ctx, box.x + box.w * 0.5, box.y + box.h * 0.46, 420, art.palette.primary, 0.22);
+
   drawFlatCharacter(
     ctx,
-    box.x + box.w * 0.32,
-    box.y + box.h * 0.52,
-    1.28 * p1,
+    box.x + box.w * 0.31,
+    box.y + box.h * 0.5,
+    1.34 * p1,
     mood,
     art.palette.primary,
     art.palette.accent,
@@ -330,30 +347,27 @@ export const renderCharacterWithProp: ModuleRendererFn = ({ ctx, scene, art, pro
     progress
   );
 
-  // Connecting glowing dotted line between character & animated prop
   ctx.save();
-  ctx.strokeStyle = hexToRgba(art.palette.accent, 0.7);
-  ctx.lineWidth = 5;
-  ctx.setLineDash([10, 10]);
+  ctx.strokeStyle = hexToRgba(art.palette.accent, 0.8);
+  ctx.lineWidth = 6;
+  ctx.setLineDash([12, 10]);
+  ctx.lineDashOffset = -timeSec * 45;
   ctx.beginPath();
-  ctx.moveTo(box.x + box.w * 0.48, box.y + box.h * 0.45);
-  ctx.lineTo(box.x + box.w * 0.64, box.y + box.h * 0.45);
+  ctx.moveTo(box.x + box.w * 0.46, box.y + box.h * 0.44);
+  ctx.lineTo(box.x + box.w * 0.64, box.y + box.h * 0.44);
   ctx.stroke();
   ctx.setLineDash([]);
   ctx.restore();
 
-  drawVectorIcon(ctx, prop, box.x + box.w * 0.74, box.y + box.h * 0.45, 115, art, p2);
+  drawVectorIcon(ctx, prop, box.x + box.w * 0.75, box.y + box.h * 0.44, 126, art, p2);
 
-  // Bottom callout ribbon
-  const bw = box.w - 96;
-  drawRoundedRect(ctx, box.x + 48, box.y + box.h - 116, bw, 68, 18);
-  ctx.fillStyle = hexToRgba(art.palette.primary, 0.18);
-  ctx.fill();
+  const bw = box.w - 64;
+  drawGlassPanel(ctx, box.x + 32, box.y + box.h - 104, bw, 74, art, { accent: art.palette.primary, radius: 22 });
   ctx.fillStyle = art.palette.textPrimary;
   ctx.font = fontSpec(800, 32, art.fonts.body);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(truncateWithEllipsis(ctx, calloutText, bw - 44), box.x + box.w / 2, box.y + box.h - 81);
+  ctx.fillText(truncateWithEllipsis(ctx, calloutText, bw - 48), box.x + box.w / 2, box.y + box.h - 66);
 };
 
 export const renderCrowdSilhouetteRatio: ModuleRendererFn = ({ ctx, scene, art, progress, box }) => {
@@ -366,24 +380,22 @@ export const renderCrowdSilhouetteRatio: ModuleRendererFn = ({ ctx, scene, art, 
   const ratioText = String(scene.moduleData.ratioText || `${highlightedCount} IN ${totalIcons}`);
   const caption = String(scene.moduleData.caption || '');
 
-  drawCard(ctx, box.x, box.y + 10, box.w, box.h - 30, getSurfaceCardOpts(art));
+  drawStageAura(ctx, box.x + box.w / 2, box.y + box.h * 0.45, 380, art.palette.primary, 0.2);
 
-  // Big ratio headline inside card
   ctx.fillStyle = art.palette.accent;
-  ctx.font = fontSpec(900, 74, art.fonts.mono);
+  ctx.font = fontSpec(900, 86, 'Outfit');
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
-  ctx.fillText(ratioText.toUpperCase(), box.x + box.w / 2, box.y + 42);
+  ctx.fillText(ratioText.toUpperCase(), box.x + box.w / 2, box.y + 16);
 
-  // Person silhouette grid
-  const cols = totalIcons <= 10 ? 5 : 5;
+  const cols = 5;
   const rows = Math.ceil(totalIcons / cols);
-  const gridW = box.w - 130;
-  const gridH = box.h - 280;
+  const gridW = box.w - 80;
+  const gridH = box.h - 240;
   const cellW = gridW / cols;
   const cellH = gridH / rows;
-  const startX = box.x + 65 + cellW / 2;
-  const startY = box.y + 178 + cellH / 2;
+  const startX = box.x + 40 + cellW / 2;
+  const startY = box.y + 150 + cellH / 2;
 
   for (let i = 0; i < totalIcons; i++) {
     const r = Math.floor(i / cols);
@@ -396,26 +408,28 @@ export const renderCrowdSilhouetteRatio: ModuleRendererFn = ({ ctx, scene, art, 
 
     ctx.save();
     ctx.translate(ix, iy);
-    ctx.scale((isHit ? 1.12 : 0.92) * p, (isHit ? 1.12 : 0.92) * p);
-    // Head
+    ctx.scale((isHit ? 1.18 : 0.94) * p, (isHit ? 1.18 : 0.94) * p);
+    if (isHit) {
+      ctx.shadowColor = hexToRgba(art.palette.primary, 0.5);
+      ctx.shadowBlur = 18;
+    }
     ctx.fillStyle = col;
     ctx.beginPath();
-    ctx.arc(0, -24, 17, 0, Math.PI * 2);
+    ctx.arc(0, -24, 18, 0, Math.PI * 2);
     ctx.fill();
-    // Shoulders
     ctx.beginPath();
-    ctx.arc(0, 26, 28, Math.PI, 0);
-    ctx.lineTo(28, 38);
-    ctx.lineTo(-28, 38);
+    ctx.arc(0, 26, 29, Math.PI, 0);
+    ctx.lineTo(29, 38);
+    ctx.lineTo(-29, 38);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
   }
 
   if (caption) {
-    ctx.fillStyle = art.palette.textMuted;
-    ctx.font = fontSpec(700, 30, art.fonts.body);
+    ctx.fillStyle = art.palette.textPrimary;
+    ctx.font = fontSpec(700, 31, art.fonts.body);
     ctx.textAlign = 'center';
-    ctx.fillText(truncateWithEllipsis(ctx, caption, box.w - 90), box.x + box.w / 2, box.y + box.h - 82);
+    ctx.fillText(truncateWithEllipsis(ctx, caption, box.w - 60), box.x + box.w / 2, box.y + box.h - 56);
   }
 };

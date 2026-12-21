@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   alignWordsToAudioEnvelope,
   decodePcm16Base64ToFloat32,
+  splitUnifiedPcmIntoSegments,
   trimLeadingTrailingSilence,
 } from '../src/services/audioEngine';
+import type { ScriptPlan } from '../src/types/motion';
 
 describe('audioEngine PCM decoding and word alignment', () => {
   it('decodes signed 16-bit little-endian PCM base64 accurately', () => {
@@ -55,5 +57,44 @@ describe('audioEngine PCM decoding and word alignment', () => {
     }
     expect(timings.find((w) => w.word === 'fokus')?.emphasis).toBe(true);
     expect(timings.find((w) => w.word === '40%')?.emphasis).toBe(true);
+  });
+
+  it('splits a single unified TTS waveform at genuine silence valleys across segments', () => {
+    const sr = 24000;
+    // Build a 9-second waveform with clear silence valleys at 3.0s and 6.0s
+    const pcm = new Float32Array(sr * 9);
+    const fillSpeech = (startSec: number, endSec: number) => {
+      for (let i = Math.floor(startSec * sr); i < Math.floor(endSec * sr); i++) {
+        pcm[i] = Math.sin(i * 0.04) * 0.5;
+      }
+    };
+    fillSpeech(0.05, 2.85);
+    fillSpeech(3.15, 5.85);
+    fillSpeech(6.15, 8.9);
+
+    const plan: ScriptPlan = {
+      topic: 'sleep',
+      language: 'id',
+      durationPreset: 'quick',
+      title: 'Sleep Test',
+      narrativeTone: 'Explainer',
+      ttsVoiceName: 'Kore',
+      ttsStyleInstruction: 'Clear',
+      speakingRateHint: 1.0,
+      segments: [
+        { index: 0, beatRole: 'hook', narration: 'Tidur kurang enam jam merusak fokus otak kamu', visualIntent: 'brain' },
+        { index: 1, beatRole: 'proof', narration: 'Memori jangka pendek turun drastis empat puluh persen', visualIntent: 'chart' },
+        { index: 2, beatRole: 'payoff', narration: 'Mulai malam ini jaga tidur tujuh jam rutin', visualIntent: 'check' },
+      ],
+    };
+
+    const segs = splitUnifiedPcmIntoSegments(pcm, plan);
+    expect(segs.length).toBe(3);
+    // Boundaries should snap right into the silence valleys (~3.0s and ~6.0s)
+    expect(segs[0].endSec).toBeGreaterThan(2.75);
+    expect(segs[0].endSec).toBeLessThan(3.25);
+    expect(segs[1].endSec).toBeGreaterThan(5.75);
+    expect(segs[1].endSec).toBeLessThan(6.25);
+    expect(segs[2].endSec).toBeCloseTo(9.0, 1);
   });
 });

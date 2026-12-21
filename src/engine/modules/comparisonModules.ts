@@ -11,6 +11,8 @@ import {
 } from '../mathAndSpring';
 import { fitFontSize, fontSpec, truncateWithEllipsis, wrapTextLines } from '../typographyEngine';
 import {
+  drawGlassPanel,
+  drawStageAura,
   getSurfaceCardOpts,
   pickSeriesColor,
   safeArray,
@@ -32,8 +34,9 @@ export const renderVersusSlam: ModuleRendererFn = ({ ctx, scene, art, progress, 
 
   const gap = 26;
   const colW = (box.w - gap) / 2;
-  const colH = box.h - 46;
-  const topY = box.y + 18;
+  const maxPts = Math.max(leftPoints.length, rightPoints.length, 2);
+  const colH = Math.min(box.h - 40, 395 + maxPts * 96);
+  const topY = box.y + (box.h - colH) / 2;
 
   const drawSide = (
     x: number,
@@ -47,7 +50,7 @@ export const renderVersusSlam: ModuleRendererFn = ({ ctx, scene, art, progress, 
   ) => {
     ctx.save();
     ctx.translate(lerp(slideFrom, 0, easeOutCubic(clamp(p, 0, 1))), 0);
-    drawCard(ctx, x, topY, colW, colH, getSurfaceCardOpts(art, isWinner ? accentCol : undefined));
+    drawGlassPanel(ctx, x, topY, colW, colH, art, { accent: isWinner ? accentCol : undefined });
 
     // Top accent bar
     drawRoundedRect(ctx, x + 22, topY + 22, colW - 44, 14, 7);
@@ -137,7 +140,7 @@ export const renderRankedLeaderboard: ModuleRendererFn = ({ ctx, scene, art, pro
     ctx.translate(lerp(-90, 0, easeOutCubic(clamp(p, 0, 1))), 0);
     ctx.globalAlpha = clamp(p * 1.4, 0, 1);
 
-    drawCard(ctx, box.x, y, box.w, rowH, getSurfaceCardOpts(art, idx === 0 ? art.palette.accent : undefined));
+    drawGlassPanel(ctx, box.x, y, box.w, rowH, art, { accent: idx === 0 ? art.palette.accent : undefined });
 
     // Rank medal square
     drawRoundedRect(ctx, box.x + 24, y + 24, rowH - 48, rowH - 48, 18);
@@ -249,7 +252,7 @@ export const renderBalanceScale: ModuleRendererFn = ({ ctx, scene, art, progress
   const rightW = clamp(Number(scene.moduleData.rightWeight) || 8, 1, 10);
   const verdict = String(scene.moduleData.verdict || '');
 
-  drawCard(ctx, box.x, box.y + 10, box.w, box.h - 30, getSurfaceCardOpts(art));
+  drawStageAura(ctx, box.x + box.w / 2, box.y + box.h * 0.44, 380, art.palette.primary, 0.2);
 
   const cx = box.x + box.w / 2;
   const pivotY = box.y + box.h * 0.44;
@@ -405,7 +408,7 @@ export const renderVennOrbit: ModuleRendererFn = ({ ctx, scene, art, progress, b
   const circles = safeArray<string>(scene.moduleData.circles, ['Skill', 'Timing', 'Leverage']).slice(0, 3);
   const centerLabel = String(scene.moduleData.centerLabel || 'WIN');
 
-  drawCard(ctx, box.x, box.y + 10, box.w, box.h - 30, getSurfaceCardOpts(art));
+  drawStageAura(ctx, box.x + box.w / 2, box.y + box.h * 0.5, 400, art.palette.primary, 0.22);
 
   const cx = box.x + box.w / 2;
   const cy = box.y + box.h * 0.5;
