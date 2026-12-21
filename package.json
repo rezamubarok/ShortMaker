@@ -1,0 +1,33 @@
+{
+  "name": "shortmaker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "ShortMaker — AI Motion Graphics Shorts Studio (9:16 TikTok/Shorts/Reels, Gemini Canvas + GitHub CDN + WebCodecs H.264)",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build && node scripts/postbuild-boot.mjs",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "purge-cdn": "curl -sS https://purge.jsdelivr.net/gh/rezamubarok/ShortMaker@main/dist/boot.js && echo ''"
+  },
+  "dependencies": {
+    "lucide-react": "^0.511.0",
+    "mp4-muxer": "^5.1.4",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.4",
+    "@types/node": "^22.15.3",
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "@vitejs/plugin-react": "^4.4.1",
+    "jsdom": "^26.1.0",
+    "tailwindcss": "^4.1.4",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5",
+    "vitest": "^3.1.2"
+  }
+}

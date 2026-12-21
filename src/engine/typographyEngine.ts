@@ -1,0 +1,204 @@
+import type { ArtDirectionSpec } from '../types/motion';
+import { clamp, drawRoundedRect, easeOutCubic, hexToRgba, lerp, springPop } from './mathAndSpring';
+
+export function fontSpec(weight: number, sizePx: number, family: string): string {
+  return `${weight} ${Math.round(sizePx)}px "${family}", "Plus Jakarta Sans", system-ui, sans-serif`;
+}
+
+export function wrapTextLines(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  maxLines = 4
+): string[] {
+  const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [];
+
+  const lines: string[] = [];
+  let current = words[0];
+
+  for (let i = 1; i < words.length; i++) {
+    const test = `${current} ${words[i]}`;
+    if (ctx.measureText(test).width <= maxWidth) {
+      current = test;
+    } else {
+      lines.push(current);
+      current = words[i];
+      if (lines.length === maxLines - 1) {
+        const rest = [current, ...words.slice(i + 1)].join(' ');
+        lines.push(truncateWithEllipsis(ctx, rest, maxWidth));
+        return lines;
+      }
+    }
+  }
+  lines.push(truncateWithEllipsis(ctx, current, maxWidth));
+  return lines;
+}
+
+export function truncateWithEllipsis(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number
+): string {
+  if (ctx.measureText(text).width <= maxWidth) return text;
+  let s = text;
+  while (s.length > 3 && ctx.measureText(`${s}…`).width > maxWidth) {
+    s = s.slice(0, -1);
+  }
+  return `${s.trim()}…`;
+}
+
+/**
+ * Binary-search auto-fitting font size so text NEVER overflows or clips its bounding box.
+ */
+export function fitFontSize(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  family: string,
+  weight: number,
+  maxWidth: number,
+  maxSize: number,
+  minSize = 24
+): number {
+  let lo = minSize;
+  let hi = maxSize;
+  let best = minSize;
+  while (lo <= hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    ctx.font = fontSpec(weight, mid, family);
+    if (ctx.measureText(text).width <= maxWidth) {
+      best = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return best;
+}
+
+/**
+ * Draws the standardized crisp scene header pill + kinetic display headline inside the top
+ * of the 65% Primary Motion Graphics Stage, with directional motion blur on entry!
+ */
+export function drawSceneHeader(
+  ctx: CanvasRenderingContext2D,
+  art: ArtDirectionSpec,
+  headline: string,
+  sublabel: string | undefined,
+  highlightWord: string | undefined,
+  progress: number,
+  centerX: number,
+  topY: number,
+  maxWidth: number
+): number {
+  const p = clamp(progress / 0.24, 0, 1);
+  const eased = easeOutCubic(p);
+  const entryOffsetY = lerp(34, 0, eased);
+  const blurTrail = (1 - eased) * 16;
+
+  let cursorY = topY;
+
+  // Optional crisp sublabel tag pill
+  if (sublabel && sublabel.trim().length > 0) {
+    const tagP = springPop(clamp(progress / 0.18, 0, 1));
+    ctx.save();
+    ctx.font = fontSpec(700, 26, art.fonts.mono);
+    const labelText = sublabel.toUpperCase();
+    const tw = Math.min(maxWidth - 40, ctx.measureText(labelText).width + 38);
+    const th = 44;
+    ctx.translate(centerX, cursorY + th / 2);
+    ctx.scale(0.85 + 0.15 * tagP, 0.85 + 0.15 * tagP);
+    ctx.globalAlpha = clamp(p * 1.4, 0, 1);
+
+    drawRoundedRect(ctx, -tw / 2, -th / 2, tw, th, 999);
+    ctx.fillStyle = hexToRgba(art.palette.primary, art.isDarkTheme ? 0.2 : 0.14);
+    ctx.fill();
+    ctx.strokeStyle = hexToRgba(art.palette.primary, 0.65);
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.fillStyle = art.isDarkTheme ? art.palette.primary : art.palette.textPrimary;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(truncateWithEllipsis(ctx, labelText, tw - 24), 0, 1);
+    ctx.restore();
+
+    cursorY += th + 18;
+  }
+
+  // Kinetic display headline (auto-fitted, max 2 lines, directional motion-blur ghost trail on entrance)
+  ctx.save();
+  const baseSize = fitFontSize(ctx, headline, art.fonts.display, 800, maxWidth * 1.55, 68, 42);
+  ctx.font = fontSpec(800, baseSize, art.fonts.display);
+  const lines = wrapTextLines(ctx, headline, maxWidth, 2);
+  const lineHeight = baseSize * 1.12;
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+
+  const highlightLower = highlightWord?.toLowerCase().trim();
+
+  lines.forEach((line, li) => {
+    const y = cursorY + li * lineHeight + entryOffsetY;
+
+    // Directional motion blur ghost samples during fast entrance
+    if (blurTrail > 1.5) {
+      ctx.save();
+      ctx.globalAlpha = 0.22 * eased;
+      ctx.fillStyle = art.palette.primary;
+      ctx.fillText(line, centerX, y + blurTrail);
+      ctx.globalAlpha = 0.12 * eased;
+      ctx.fillText(line, centerX, y + blurTrail * 2);
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.globalAlpha = clamp(eased * 1.25, 0, 1);
+
+    // Highlight matching keyword if present
+    if (highlightLower && line.toLowerCase().includes(highlightLower)) {
+      const words = line.split(' ');
+      const spaceW = ctx.measureText(' ').width;
+      const totalW = words.reduce((acc, w) => acc + ctx.measureText(w).width, 0) + spaceW * Math.max(0, words.length - 1);
+      let wx = centerX - totalW / 2;
+      ctx.textAlign = 'left';
+
+      words.forEach((w) => {
+        const ww = ctx.measureText(w).width;
+        const isMatch = w.toLowerCase().replace(/[^a-z0-9]/gi, '') === highlightLower.replace(/[^a-z0-9]/gi, '');
+        if (isMatch) {
+          const sweep = easeOutCubic(clamp((progress - 0.1) / 0.22, 0, 1));
+          drawRoundedRect(ctx, wx - 10, y - 4, (ww + 20) * sweep, baseSize * 1.06, 12);
+          ctx.fillStyle = hexToRgba(art.palette.accent, art.isDarkTheme ? 0.28 : 0.72);
+          ctx.fill();
+          ctx.fillStyle = art.isDarkTheme ? art.palette.accent : art.palette.textPrimary;
+        } else {
+          ctx.fillStyle = art.palette.textPrimary;
+        }
+        ctx.fillText(w, wx, y);
+        wx += ww + spaceW;
+      });
+    } else {
+      ctx.fillStyle = art.palette.textPrimary;
+      ctx.fillText(line, centerX, y);
+    }
+
+    ctx.restore();
+  });
+
+  ctx.restore();
+  return cursorY + lines.length * lineHeight + 24;
+}
+
+export function formatAnimatedNumber(value: number, prefix = '', suffix = ''): string {
+  const abs = Math.abs(value);
+  let formatted: string;
+  if (abs >= 1000 && Number.isInteger(Math.round(value))) {
+    formatted = Math.round(value).toLocaleString('en-US');
+  } else if (Math.abs(value - Math.round(value)) > 0.05) {
+    formatted = value.toFixed(1);
+  } else {
+    formatted = String(Math.round(value));
+  }
+  return `${prefix}${formatted}${suffix}`;
+}
