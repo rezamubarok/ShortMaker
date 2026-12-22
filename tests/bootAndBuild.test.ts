@@ -5,11 +5,12 @@ import { describe, expect, it } from 'vitest';
 const root = process.cwd();
 
 describe('Gemini Canvas thin loader and dist build artifacts', () => {
-  it('has canvas-loader/shortmaker-canvas.html pointing to rezamubarok/ShortMaker@main/dist/boot.js', () => {
+  it('has canvas-loader/shortmaker-canvas.html pointing to GitHub Pages dist/boot.js with @latest fallback', () => {
     const loaderPath = path.join(root, 'canvas-loader', 'shortmaker-canvas.html');
     expect(fs.existsSync(loaderPath)).toBe(true);
     const html = fs.readFileSync(loaderPath, 'utf8');
-    expect(html).toContain('cdn.jsdelivr.net/gh/rezamubarok/ShortMaker@main/dist/boot.js');
+    expect(html).toContain('rezamubarok.github.io/ShortMaker/dist/boot.js');
+    expect(html).toContain('cdn.jsdelivr.net/gh/rezamubarok/ShortMaker@latest/dist/boot.js');
     expect(html).toContain('id="shortmaker-root"');
   });
 
@@ -21,8 +22,8 @@ describe('Gemini Canvas thin loader and dist build artifacts', () => {
     // Only assert dist files when dist/ exists (always true after npm run build)
     if (fs.existsSync(bootPath)) {
       const boot = fs.readFileSync(bootPath, 'utf8');
+      expect(boot).toContain('rezamubarok.github.io/ShortMaker/dist');
       expect(boot).toContain('rezamubarok/ShortMaker');
-      expect(boot).toContain('api.github.com/repos/');
       expect(boot).toContain('shortmaker.bundle.js');
       expect(boot).toContain('shortmaker.css');
       expect(fs.statSync(bundlePath).size).toBeGreaterThan(50_000);

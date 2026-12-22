@@ -65,9 +65,16 @@
     </div>
     <script>
       (function () {
+        var bust = '?t=' + Date.now();
         var s = document.createElement('script');
-        s.src = 'https://cdn.jsdelivr.net/gh/rezamubarok/ShortMaker@main/dist/boot.js?t=' + Date.now();
+        s.src = 'https://rezamubarok.github.io/ShortMaker/dist/boot.js' + bust;
         s.async = true;
+        s.onerror = function () {
+          var fb = document.createElement('script');
+          fb.src = 'https://cdn.jsdelivr.net/gh/rezamubarok/ShortMaker@latest/dist/boot.js' + bust;
+          fb.async = true;
+          document.body.appendChild(fb);
+        };
         document.body.appendChild(s);
       })();
     </script>
