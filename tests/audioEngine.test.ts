@@ -76,6 +76,7 @@ describe('audioEngine PCM decoding and word alignment', () => {
     const plan: ScriptPlan = {
       topic: 'sleep',
       language: 'id',
+      ctaMode: 'follow',
       durationPreset: 'quick',
       title: 'Sleep Test',
       narrativeTone: 'Explainer',

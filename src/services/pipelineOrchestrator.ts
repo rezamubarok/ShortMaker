@@ -1,6 +1,7 @@
 import { renderContactSheet } from '../engine/masterRenderer';
 import type {
   AssetCache,
+  CtaPlatformMode,
   DurationPreset,
   LanguageCode,
   PipelineStageId,
@@ -58,6 +59,7 @@ export async function preloadProjectAssets(project: ShortMakerProject): Promise<
 export interface RunPipelineOptions {
   prompt: string;
   language: LanguageCode;
+  ctaMode: CtaPlatformMode;
   durationPreset: DurationPreset;
   styleOverride: StyleFamilyId | 'auto';
   onStageUpdate?: (stages: PipelineStageState[]) => void;
@@ -88,11 +90,12 @@ export async function runAutoPilotPipeline(
   }
 
   // STAGE 1: Scriptwriter
-  updateStage('script', 'running', 'Merancang hook & struktur narasi natural...');
+  updateStage('script', 'running', 'Merancang hook, alur cerita & CTA natural...');
   const { plan, modelUsed: scriptModel } = await generateScriptPlan(
     options.prompt,
     options.language,
-    options.durationPreset
+    options.durationPreset,
+    options.ctaMode
   );
   modelLog.push(`script:${scriptModel}`);
   updateStage(
@@ -164,6 +167,7 @@ export async function runAutoPilotPipeline(
     createdAt: Date.now(),
     prompt: options.prompt,
     language: options.language,
+    ctaMode: options.ctaMode,
     durationPreset: options.durationPreset,
     title: plan.title,
     narrativeTone: plan.narrativeTone,

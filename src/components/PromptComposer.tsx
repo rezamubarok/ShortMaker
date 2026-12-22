@@ -1,14 +1,16 @@
 import React from 'react';
-import { Clock, Globe, Palette, Sparkles, Wand2 } from 'lucide-react';
+import { BellRing, Clock, Globe, Palette, Sparkles, Wand2 } from 'lucide-react';
 import { APP_CONFIG, DURATION_PRESETS } from '../config/appConfig';
 import { STYLE_FAMILY_LIST } from '../config/styleFamilies';
-import type { DurationPreset, LanguageCode, StyleFamilyId } from '../types/motion';
+import type { CtaPlatformMode, DurationPreset, LanguageCode, StyleFamilyId } from '../types/motion';
 
 interface PromptComposerProps {
   prompt: string;
   onPromptChange: (val: string) => void;
   language: LanguageCode;
   onLanguageChange: (lang: LanguageCode) => void;
+  ctaMode: CtaPlatformMode;
+  onCtaModeChange: (mode: CtaPlatformMode) => void;
   durationPreset: DurationPreset;
   onDurationChange: (preset: DurationPreset) => void;
   styleOverride: StyleFamilyId | 'auto';
@@ -23,6 +25,8 @@ export const PromptComposer: React.FC<PromptComposerProps> = ({
   onPromptChange,
   language,
   onLanguageChange,
+  ctaMode,
+  onCtaModeChange,
   durationPreset,
   onDurationChange,
   styleOverride,
@@ -80,7 +84,7 @@ export const PromptComposer: React.FC<PromptComposerProps> = ({
         />
 
         {/* Control Bar */}
-        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {/* Language Toggle */}
           <div className="rounded-xl border border-slate-800 bg-[#07090f]/80 p-2.5">
             <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
@@ -103,6 +107,45 @@ export const PromptComposer: React.FC<PromptComposerProps> = ({
                   {code === 'id' ? 'Indonesia' : 'English US'}
                 </button>
               ))}
+            </div>
+          </div>
+
+          {/* CTA Platform Toggle (Follow vs Subscribe) */}
+          <div className="rounded-xl border border-slate-800 bg-[#07090f]/80 p-2.5">
+            <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              <BellRing className="h-3.5 w-3.5 text-rose-400" />
+              <span>CTA Penutup</span>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                disabled={isGenerating}
+                onClick={() => onCtaModeChange('follow')}
+                className={`rounded-lg py-1.5 text-xs font-bold transition ${
+                  ctaMode === 'follow'
+                    ? 'bg-amber-400 text-slate-950 shadow-sm'
+                    : 'bg-slate-800/80 text-slate-300 hover:bg-slate-800'
+                }`}
+                title="Untuk TikTok & Instagram Reels"
+              >
+                Follow
+              </button>
+              <button
+                type="button"
+                disabled={isGenerating}
+                onClick={() => onCtaModeChange('subscribe')}
+                className={`rounded-lg py-1.5 text-xs font-bold transition ${
+                  ctaMode === 'subscribe'
+                    ? 'bg-rose-500 text-white shadow-sm'
+                    : 'bg-slate-800/80 text-slate-300 hover:bg-slate-800'
+                }`}
+                title="Untuk YouTube Shorts"
+              >
+                Subscribe
+              </button>
+            </div>
+            <div className="mt-1 text-center font-mono text-[10px] text-slate-400">
+              {ctaMode === 'subscribe' ? 'YouTube Shorts' : 'TikTok / Reels'}
             </div>
           </div>
 

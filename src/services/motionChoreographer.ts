@@ -253,9 +253,11 @@ STRICT VISUAL RELEVANCE, MANDATORY CTA, LANGUAGE LOCK & ANTI-PPT RULES:
    - Example: If narration compares two numbers or items, use "versus_slam", "bar_race", or "split_visual_data" with THOSE EXACT numbers & labels from the narration!
 2. MANDATORY FINAL CTA SCENE (CRITICAL!):
    - The VERY LAST scene (beatRole: "cta") MUST ALWAYS use moduleType: "cta_action_outro"!
+   - Target CTA Action Mode: **${plan.ctaMode === 'subscribe' ? 'SUBSCRIBE (YouTube Shorts)' : 'FOLLOW (TikTok / Reels)'}**
    - Fill its moduleData with punchy, topic-tied localized CTA copy:
-     * ctaButtonText: ${plan.language === 'id' ? '"FOLLOW SEKARANG" or "SIMPAN VIDEO INI"' : '"FOLLOW NOW" or "SAVE THIS VIDEO"'}
-     * ctaClickedText: ${plan.language === 'id' ? '"✓ TERIMA KASIH!"' : '"✓ YOU ARE IN!"'}
+     * ctaStyle: "${plan.ctaMode}"
+     * ctaButtonText: ${plan.ctaMode === 'subscribe' ? (plan.language === 'id' ? '"SUBSCRIBE SEKARANG"' : '"SUBSCRIBE NOW"') : (plan.language === 'id' ? '"FOLLOW SEKARANG"' : '"FOLLOW NOW"')}
+     * ctaClickedText: ${plan.ctaMode === 'subscribe' ? '"✓ SUBSCRIBED!"' : (plan.language === 'id' ? '"✓ TERIMA KASIH!"' : '"✓ YOU ARE IN!"')}
      * actionPills: ${plan.language === 'id' ? '["♥ LIKE", "★ SIMPAN", "↗ SHARE"]' : '["♥ LIKE", "★ SAVE", "↗ SHARE"]'}
      * commentPrompt: A specific engaging question about "${plan.title}" to spark comments!
      * subNote: ${plan.language === 'id' ? '"TULIS DI KOMENTAR ↓"' : '"DROP YOUR TAKE BELOW ↓"'}
@@ -356,18 +358,39 @@ Return ONLY valid JSON:
     }
   }
 
-  // Hard guarantee: the FINAL scene is ALWAYS a punchy animated CTA Outro!
+  // Hard guarantee: the FINAL scene is ALWAYS a punchy animated CTA Outro matching ctaMode (follow / subscribe)!
   const lastScene = scenes[scenes.length - 1];
+  const isSub = plan.ctaMode === 'subscribe';
   if (lastScene) {
     lastScene.beatRole = 'cta';
+    const defaultBtn = isSub
+      ? isId
+        ? 'SUBSCRIBE SEKARANG'
+        : 'SUBSCRIBE NOW'
+      : isId
+        ? 'FOLLOW SEKARANG'
+        : 'FOLLOW NOW';
+    const defaultClicked = isSub
+      ? '✓ SUBSCRIBED!'
+      : isId
+        ? '✓ TERIMA KASIH!'
+        : '✓ YOU’RE IN!';
+
     if (lastScene.moduleType !== 'cta_action_outro') {
       lastScene.moduleType = 'cta_action_outro';
-      lastScene.headline = isId ? 'Simpan & Follow Sekarang' : 'Save & Follow Now';
+      lastScene.headline = isSub
+        ? isId
+          ? 'Like & Subscribe Sekarang'
+          : 'Like & Subscribe Now'
+        : isId
+          ? 'Simpan & Follow Sekarang'
+          : 'Save & Follow Now';
       lastScene.sublabel = isId ? 'JANGAN LEWATKAN' : 'DON’T MISS OUT';
-      lastScene.highlightWord = isId ? 'Follow' : 'Follow';
+      lastScene.highlightWord = isSub ? 'Subscribe' : 'Follow';
       lastScene.moduleData = {
-        ctaButtonText: isId ? 'FOLLOW SEKARANG' : 'FOLLOW NOW',
-        ctaClickedText: isId ? '✓ TERIMA KASIH!' : '✓ YOU’RE IN!',
+        ctaStyle: plan.ctaMode,
+        ctaButtonText: defaultBtn,
+        ctaClickedText: defaultClicked,
         actionPills: isId
           ? ['♥ LIKE', '★ SIMPAN', '↗ SHARE']
           : ['♥ LIKE', '★ SAVE', '↗ SHARE'],
@@ -378,10 +401,14 @@ Return ONLY valid JSON:
       };
       lastScene.sfxCues = defaultSfxForModule('cta_action_outro');
     } else {
-      // Ensure localized CTA defaults if AI left any field empty
       const d = lastScene.moduleData;
-      if (!d.ctaButtonText) d.ctaButtonText = isId ? 'FOLLOW SEKARANG' : 'FOLLOW NOW';
-      if (!d.ctaClickedText) d.ctaClickedText = isId ? '✓ TERIMA KASIH!' : '✓ YOU’RE IN!';
+      d.ctaStyle = plan.ctaMode;
+      // Enforce chosen Follow vs Subscribe verb cleanly even if AI wrote the other one
+      const rawBtn = String(d.ctaButtonText || '').toUpperCase();
+      if (!rawBtn || (isSub && !rawBtn.includes('SUB')) || (!isSub && rawBtn.includes('SUB'))) {
+        d.ctaButtonText = defaultBtn;
+      }
+      if (!d.ctaClickedText || isSub) d.ctaClickedText = defaultClicked;
       if (!Array.isArray(d.actionPills) || d.actionPills.length === 0) {
         d.actionPills = isId
           ? ['♥ LIKE', '★ SIMPAN', '↗ SHARE']

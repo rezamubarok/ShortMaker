@@ -833,7 +833,7 @@ export async function renderFinalAudioMix(
   voiceCompressor.release.setValueAtTime(0.14, 0);
 
   const voiceGain = ctx.createGain();
-  voiceGain.gain.setValueAtTime(0.8, 0);
+  voiceGain.gain.setValueAtTime(0.76, 0);
 
   const voiceHighpass = ctx.createBiquadFilter();
   voiceHighpass.type = 'highpass';
@@ -881,7 +881,7 @@ export async function renderFinalAudioMix(
   sfxPresence.gain.setValueAtTime(3.5, 0);
 
   const sfxBus = ctx.createGain();
-  sfxBus.gain.setValueAtTime(1.55, 0);
+  sfxBus.gain.setValueAtTime(1.85, 0);
   sfxBus.connect(sfxPresence).connect(masterLimiter);
 
   scenes.forEach((scene, idx) => {

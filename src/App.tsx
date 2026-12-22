@@ -11,6 +11,7 @@ import {
 } from './services/pipelineOrchestrator';
 import type {
   AssetCache,
+  CtaPlatformMode,
   DurationPreset,
   LanguageCode,
   PipelineStageState,
@@ -24,6 +25,7 @@ export const App: React.FC = () => {
   const [view, setView] = useState<StudioView>('compose');
   const [prompt, setPrompt] = useState('');
   const [language, setLanguage] = useState<LanguageCode>('id');
+  const [ctaMode, setCtaMode] = useState<CtaPlatformMode>('follow');
   const [durationPreset, setDurationPreset] = useState<DurationPreset>('standard');
   const [styleOverride, setStyleOverride] = useState<StyleFamilyId | 'auto'>('auto');
 
@@ -45,6 +47,7 @@ export const App: React.FC = () => {
       const res = await runAutoPilotPipeline({
         prompt: prompt.trim(),
         language,
+        ctaMode,
         durationPreset,
         styleOverride,
         onStageUpdate: (nextStages) => setStages(nextStages),
@@ -103,6 +106,8 @@ export const App: React.FC = () => {
           onPromptChange={setPrompt}
           language={language}
           onLanguageChange={setLanguage}
+          ctaMode={ctaMode}
+          onCtaModeChange={setCtaMode}
           durationPreset={durationPreset}
           onDurationChange={setDurationPreset}
           styleOverride={styleOverride}

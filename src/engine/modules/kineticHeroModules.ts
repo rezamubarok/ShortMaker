@@ -717,7 +717,12 @@ export const renderCtaActionOutro: ModuleRendererFn = ({
   box,
 }) => {
   const ctaButtonText = String(scene.moduleData.ctaButtonText || 'FOLLOW SEKARANG');
-  const ctaClickedText = String(scene.moduleData.ctaClickedText || '✓ TERIMA KASIH!');
+  const isSubscribeMode =
+    String(scene.moduleData.ctaStyle || '').toLowerCase() === 'subscribe' ||
+    ctaButtonText.toUpperCase().includes('SUBSCRIBE');
+  const ctaClickedText = String(
+    scene.moduleData.ctaClickedText || (isSubscribeMode ? '✓ SUBSCRIBED!' : '✓ TERIMA KASIH!')
+  );
   const actionPills = safeArray<string>(scene.moduleData.actionPills, [
     '♥ LIKE',
     '★ SIMPAN',
@@ -740,8 +745,8 @@ export const renderCtaActionOutro: ModuleRendererFn = ({
     cx,
     btnY,
     430,
-    isClicked ? art.palette.success : art.palette.primary,
-    0.32
+    isClicked ? art.palette.success : isSubscribeMode ? '#EF4444' : art.palette.primary,
+    0.34
   );
 
   // Pulsing concentric radar invitation rings around CTA button
@@ -749,8 +754,8 @@ export const renderCtaActionOutro: ModuleRendererFn = ({
     const wave = (timeSec * 0.9 + r * 0.5) % 1;
     ctx.save();
     ctx.strokeStyle = hexToRgba(
-      isClicked ? art.palette.success : art.palette.accent,
-      (1 - wave) * 0.5
+      isClicked ? art.palette.success : isSubscribeMode ? '#EF4444' : art.palette.accent,
+      (1 - wave) * 0.52
     );
     ctx.lineWidth = 4;
     drawRoundedRect(
@@ -804,8 +809,8 @@ export const renderCtaActionOutro: ModuleRendererFn = ({
   ctx.translate(cx, btnY);
   ctx.scale(entryP * clickDip, entryP * clickDip);
 
-  const btnBg = isClicked ? art.palette.success : art.palette.accent;
-  const btnFg = isClicked ? '#FFFFFF' : '#0F172A';
+  const btnBg = isClicked ? art.palette.success : isSubscribeMode ? '#EF4444' : art.palette.accent;
+  const btnFg = isClicked || isSubscribeMode ? '#FFFFFF' : '#0F172A';
   ctx.shadowColor = hexToRgba(btnBg, 0.55);
   ctx.shadowBlur = 34;
   ctx.shadowOffsetY = 12;

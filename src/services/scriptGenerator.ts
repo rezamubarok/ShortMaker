@@ -8,6 +8,7 @@ import {
 } from '../config/styleFamilies';
 import type {
   ArtDirectionSpec,
+  CtaPlatformMode,
   DurationPreset,
   LanguageCode,
   ScriptPlan,
@@ -34,11 +35,14 @@ interface RawScriptResponse {
 export async function generateScriptPlan(
   topic: string,
   language: LanguageCode,
-  durationPreset: DurationPreset
+  durationPreset: DurationPreset,
+  ctaMode: CtaPlatformMode = 'follow'
 ): Promise<{ plan: ScriptPlan; modelUsed: string }> {
   const preset = DURATION_PRESETS[durationPreset];
   const [minWords, maxWords] =
     language === 'id' ? preset.targetWordsId : preset.targetWordsEn;
+  const ctaVerb = ctaMode === 'subscribe' ? 'Subscribe' : 'Follow';
+  const ctaVerbLower = ctaMode === 'subscribe' ? 'subscribe' : 'follow';
 
   const langRules =
     language === 'id'
@@ -61,8 +65,8 @@ REQUIREMENTS:
 - Language: ${language === 'id' ? 'Indonesian (ID)' : 'English (US)'}
 - Target Duration: ${preset.rangeLabel} (${preset.minSec}-${preset.maxSec} seconds)
 - Segment count: strictly between ${preset.minScenes} and ${preset.maxScenes} segments
-- MANDATORY FINAL CTA SEGMENT (CRITICAL!): The VERY LAST segment MUST ALWAYS have "beatRole": "cta" with a punchy, topic-tied viral Call-To-Action that drives saves, follows, and comments!
-  * ${language === 'id' ? 'Contoh CTA ID natural (jangan kaku): "Save video ini biar nggak lupa pas lagi butuh, lalu follow buat bongkar fakta lainnya!" atau "Menurut kamu ini relate banget nggak? Tulis di komentar dan follow sekarang!"' : 'Example viral EN CTA: "Save this before you forget, drop your take in the comments, and hit follow for the next breakdown!"'}
+- MANDATORY FINAL CTA SEGMENT (CRITICAL!): The VERY LAST segment MUST ALWAYS have "beatRole": "cta" with a punchy, topic-tied viral Call-To-Action specifically asking viewers to **${ctaVerb}** (plus save/like/comment)!
+  * ${language === 'id' ? `Contoh CTA ID natural (${ctaVerb}, jangan kaku): "Save video ini biar nggak lupa pas lagi butuh, lalu ${ctaVerbLower} sekarang buat bongkar fakta seru lainnya!" atau "Menurut kamu ini relate banget nggak? Tulis di komentar dan ${ctaVerbLower} sekarang!"` : `Example viral EN CTA (${ctaVerb}): "Save this before you forget, drop your take in the comments, and hit ${ctaVerbLower} right now for the next breakdown!"`}
 - Total spoken word count across all segments: strictly between ${minWords} and ${maxWords} words
 - Available Gemini TTS voices (pick the BEST match for the topic & tone): ${APP_CONFIG.tts.voices.join(', ')}
   * Kore / Aoede / Zephyr: crisp, modern, clear narrator
@@ -125,6 +129,7 @@ Return ONLY valid JSON matching this schema:
   const plan: ScriptPlan = {
     topic,
     language,
+    ctaMode,
     durationPreset,
     title: (result.title || topic).slice(0, 72),
     narrativeTone: result.narrativeTone || 'Dynamic Explainer',

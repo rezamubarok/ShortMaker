@@ -1,5 +1,7 @@
 export type LanguageCode = 'id' | 'en';
 
+export type CtaPlatformMode = 'follow' | 'subscribe';
+
 export type DurationPreset = 'quick' | 'standard' | 'deep';
 
 export type ExportFps = 30 | 60;
@@ -237,6 +239,7 @@ export interface ScriptSegmentDraft {
 export interface ScriptPlan {
   topic: string;
   language: LanguageCode;
+  ctaMode: CtaPlatformMode;
   durationPreset: DurationPreset;
   title: string;
   narrativeTone: string;
@@ -259,6 +262,7 @@ export interface ShortMakerProject {
   createdAt: number;
   prompt: string;
   language: LanguageCode;
+  ctaMode?: CtaPlatformMode;
   durationPreset: DurationPreset;
   title: string;
   narrativeTone: string;
