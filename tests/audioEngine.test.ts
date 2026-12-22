@@ -115,7 +115,7 @@ describe('audioEngine PCM decoding and word alignment', () => {
     for (let i = 2000; i < sr - 2000; i++) {
       quietVoice[i] = Math.sin(i * 0.05) * 0.12;
     }
-    const norm = normalizeVoiceoverPcm(quietVoice, 0.2);
+    const norm = normalizeVoiceoverPcm(quietVoice, 0.26);
     let maxPeak = 0;
     let sumSq = 0;
     for (let i = 2000; i < sr - 2000; i++) {
@@ -124,8 +124,8 @@ describe('audioEngine PCM decoding and word alignment', () => {
       sumSq += norm[i] * norm[i];
     }
     const rms = Math.sqrt(sumSq / (sr - 4000));
-    expect(rms).toBeGreaterThan(0.17);
-    expect(rms).toBeLessThan(0.24);
-    expect(maxPeak).toBeLessThan(0.98);
+    expect(rms).toBeGreaterThan(0.22);
+    expect(rms).toBeLessThan(0.31);
+    expect(maxPeak).toBeLessThan(0.99);
   });
 });

@@ -749,7 +749,7 @@ function scheduleProceduralSfx(
  * Normalizes narrator voiceover PCM cleanly to a consistent broadcast active RMS (-14 dBFS)
  * with soft peak protection so EVERY Gemini voice sits upfront, warm, and clearly louder than SFX.
  */
-export function normalizeVoiceoverPcm(samples: Float32Array, targetActiveRms = 0.2): Float32Array {
+export function normalizeVoiceoverPcm(samples: Float32Array, targetActiveRms = 0.26): Float32Array {
   if (samples.length === 0) return samples;
   let peak = 0;
   for (let i = 0; i < samples.length; i++) {
@@ -771,31 +771,33 @@ export function normalizeVoiceoverPcm(samples: Float32Array, targetActiveRms = 0
   const curActiveRms = Math.sqrt(sumSq / Math.max(1, count));
   if (curActiveRms < 0.002) return samples;
 
-  // Bounded gain so quiet TTS voices are lifted cleanly without exaggerating noise floor
-  const gain = Math.max(0.75, Math.min(2.6, targetActiveRms / curActiveRms));
+  // Lift quiet/moderate TTS cleanly to upfront broadcast speech loudness (-11.7 dBFS active RMS)
+  const gain = Math.max(0.85, Math.min(3.4, targetActiveRms / curActiveRms));
   const out = new Float32Array(samples.length);
   for (let i = 0; i < samples.length; i++) {
     const x = samples[i] * gain;
-    // Transparent soft clip above 0.88 so vocal peaks stay clean and distortion-free
-    out[i] = Math.abs(x) > 0.88 ? Math.sign(x) * (0.88 + 0.1 * Math.tanh((Math.abs(x) - 0.88) * 4)) : x;
+    // Transparent soft saturation above 0.90 so voice is loud & warm with zero harsh clipping
+    out[i] = Math.abs(x) > 0.9 ? Math.sign(x) * (0.9 + 0.08 * Math.tanh((Math.abs(x) - 0.9) * 5)) : x;
   }
   return out;
 }
 
 /**
- * Balanced per-type trims for the remastered -17.0 dBFS loudness-matched CC0 SFX pack.
- * Every SFX stays uniform, smooth, and comfortably 7-9 dB UNDER the narrator voiceover.
+ * Psychoacoustically balanced trims for the -17.0 dBFS remastered SFX pack:
+ * - Sustained tonal bells (`chime` "tingtung") sit much lower (0.42) so they feel subtle & classy
+ * - Broadband air swooshes (`whoosh`) sit fuller (1.08) so transitions read clearly on phone speakers
+ * - Combined with sfxBus (0.56) vs loud broadcast Narrator (100%), SFX sit cleanly at ~60% of voice!
  */
 const STUDIO_SFX_LEVELS: Record<SfxType, number> = {
-  whoosh: 1.05,
-  impact: 0.94,
-  pop: 0.92,
-  type_click: 0.94,
-  tick: 0.86,
-  chime: 0.98,
-  shutter: 0.92,
-  marker: 0.92,
-  riser: 0.88,
+  whoosh: 1.08,
+  impact: 0.86,
+  pop: 0.85,
+  type_click: 0.88,
+  tick: 0.78,
+  chime: 0.42,
+  shutter: 0.84,
+  marker: 0.76,
+  riser: 0.68,
 };
 
 function scheduleStudioOrFallbackSfx(
@@ -826,9 +828,9 @@ function scheduleStudioOrFallbackSfx(
     src.playbackRate.setValueAtTime(rateJitter, t);
 
     const gNode = ctx.createGain();
-    // Tight gain range (0.75..1.15) prevents any single cue from jumping louder than others!
-    const safeScale = Math.max(0.82, Math.min(1.12, gainScale));
-    const level = Math.max(0.6, Math.min(1.18, (STUDIO_SFX_LEVELS[type] ?? 0.95) * safeScale));
+    // Tight gain range (0.85..1.08) keeps SFX level super consistent across cues
+    const safeScale = Math.max(0.85, Math.min(1.08, gainScale));
+    const level = Math.max(0.28, Math.min(1.16, (STUDIO_SFX_LEVELS[type] ?? 0.85) * safeScale));
     gNode.gain.setValueAtTime(level, t);
 
     src.connect(gNode).connect(dest);
@@ -864,25 +866,26 @@ export async function renderFinalAudioMix(
   // Preload all 10 studio CC0 MP3 samples (67 KB total, cached after first load)
   const studioBuffers = await loadStudioSfxBuffers(ctx);
 
-  // Final master peak safety limiter (prevents clipping while letting punchy SFX shine!)
+  // Final master peak safety limiter (loud, punchy short-form broadcast ceiling)
   const masterLimiter = ctx.createDynamicsCompressor();
-  masterLimiter.threshold.setValueAtTime(-1.0, 0);
+  masterLimiter.threshold.setValueAtTime(-0.8, 0);
   masterLimiter.knee.setValueAtTime(2, 0);
-  masterLimiter.ratio.setValueAtTime(16, 0);
+  masterLimiter.ratio.setValueAtTime(18, 0);
   masterLimiter.attack.setValueAtTime(0.001, 0);
-  masterLimiter.release.setValueAtTime(0.06, 0);
+  masterLimiter.release.setValueAtTime(0.055, 0);
   masterLimiter.connect(ctx.destination);
 
-  // Dedicated Narrator Voiceover Chain (HERO — always clearly louder & upfront vs SFX!)
+  // Dedicated Narrator Voiceover Chain (100% HERO — loud, warm, upfront broadcast vocal!)
   const voiceCompressor = ctx.createDynamicsCompressor();
-  voiceCompressor.threshold.setValueAtTime(-18, 0);
-  voiceCompressor.knee.setValueAtTime(12, 0);
-  voiceCompressor.ratio.setValueAtTime(2.8, 0);
+  voiceCompressor.threshold.setValueAtTime(-16, 0);
+  voiceCompressor.knee.setValueAtTime(10, 0);
+  voiceCompressor.ratio.setValueAtTime(3.0, 0);
   voiceCompressor.attack.setValueAtTime(0.004, 0);
-  voiceCompressor.release.setValueAtTime(0.14, 0);
+  voiceCompressor.release.setValueAtTime(0.12, 0);
 
+  // Post-compressor makeup gain (+3.8 dB) guarantees loud, authoritative narrator at 100%!
   const voiceGain = ctx.createGain();
-  voiceGain.gain.setValueAtTime(1.12, 0);
+  voiceGain.gain.setValueAtTime(1.55, 0);
 
   const voiceHighpass = ctx.createBiquadFilter();
   voiceHighpass.type = 'highpass';
@@ -890,9 +893,9 @@ export async function renderFinalAudioMix(
 
   const voicePresence = ctx.createBiquadFilter();
   voicePresence.type = 'peaking';
-  voicePresence.frequency.setValueAtTime(3000, 0);
+  voicePresence.frequency.setValueAtTime(2900, 0);
   voicePresence.Q.setValueAtTime(1.0, 0);
-  voicePresence.gain.setValueAtTime(2.5, 0);
+  voicePresence.gain.setValueAtTime(2.6, 0);
 
   voiceHighpass
     .connect(voicePresence)
@@ -925,19 +928,18 @@ export async function renderFinalAudioMix(
     });
   }
 
-  // 2. Stable Controlled Parallel SFX Bus:
-  //    - All 10 remastered CC0 SFX match -17.0 dBFS perceptual RMS (within +/- 0.2 dB!)
-  //    - Gentle -10 dBFS SFX-bus limiter prevents ANY layered SFX spike from ever beating the narrator
-  //    - sfxBus gain (0.64) keeps SFX crisp & clearly audible while sitting 7-9 dB BELOW narration!
+  // 2. Stable Controlled Parallel SFX Bus (~60% of Narrator 100%):
+  //    - Strict -12 dBFS SFX-bus limiter ensures even layered SFX never intrude on the narrator
+  //    - sfxBus gain (0.56) delivers crisp, balanced ~60% support volume beneath loud narration!
   const sfxBusLimiter = ctx.createDynamicsCompressor();
-  sfxBusLimiter.threshold.setValueAtTime(-10.0, 0);
+  sfxBusLimiter.threshold.setValueAtTime(-12.0, 0);
   sfxBusLimiter.knee.setValueAtTime(4, 0);
-  sfxBusLimiter.ratio.setValueAtTime(12, 0);
+  sfxBusLimiter.ratio.setValueAtTime(14, 0);
   sfxBusLimiter.attack.setValueAtTime(0.001, 0);
   sfxBusLimiter.release.setValueAtTime(0.055, 0);
 
   const sfxBus = ctx.createGain();
-  sfxBus.gain.setValueAtTime(0.64, 0);
+  sfxBus.gain.setValueAtTime(0.56, 0);
   sfxBus.connect(sfxBusLimiter).connect(masterLimiter);
 
   // Schedule all peak-aligned, frame-exact transition + module animation SFX events!

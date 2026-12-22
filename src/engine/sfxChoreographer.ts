@@ -198,7 +198,7 @@ export function deriveModuleSfxCues(scene: SceneSpec): SfxCue[] {
       // rows: stagger(progress, idx, 0.09, 0.30)
       const count = arrLen(d.rows, 3, 5);
       for (let i = 0; i < count; i++) {
-        cues.push(cue(0.05 + i * 0.09, i === 0 ? 'chime' : 'pop', i === 0 ? 0.38 : 0.33));
+        cues.push(cue(0.05 + i * 0.09, 'pop', i === 0 ? 0.36 : 0.32));
       }
       break;
     }
@@ -207,7 +207,7 @@ export function deriveModuleSfxCues(scene: SceneSpec): SfxCue[] {
       // events: stagger(progress, idx, 0.12, 0.32)
       const count = arrLen(d.events, 3, 4);
       for (let i = 0; i < count; i++) {
-        cues.push(cue(0.05 + i * 0.12, i === count - 1 ? 'chime' : 'pop', 0.34));
+        cues.push(cue(0.05 + i * 0.12, 'pop', 0.33));
       }
       break;
     }
@@ -488,18 +488,18 @@ export function deriveModuleSfxCues(scene: SceneSpec): SfxCue[] {
 
     case 'illustrated_story_stage': {
       // Viewfinder artwork pops 0..0.32; badge at 0.12; statValue HUD at 0.24; pointerText at 0.36
-      cues.push(cue(0.05, 'shutter', 0.38)); // Camera viewfinder frame lock
+      cues.push(cue(0.05, 'shutter', 0.36)); // Camera viewfinder frame lock
       if (d.badgeText || scene.sublabel) cues.push(cue(0.14, 'pop', 0.32));
-      if (d.statValue) cues.push(cue(0.26, 'pop', 0.38)); // HUD stat card pop
-      if (d.pointerText) cues.push(cue(0.38, 'chime', 0.34)); // Callout tag pop
+      if (d.statValue) cues.push(cue(0.26, 'pop', 0.35)); // HUD stat card pop
+      if (d.pointerText) cues.push(cue(0.38, 'pop', 0.32)); // Callout tag pop
       break;
     }
 
     case 'split_visual_data': {
       // Upper artwork pops 0..0.30; lower data panel pops at 0.16; bar fills 0.22..0.74
       cues.push(cue(0.05, 'shutter', 0.36));
-      cues.push(cue(0.18, 'pop', 0.38)); // Lower metric card pops
-      cues.push(cue(0.62, 'chime', 0.36)); // Progress bar lands
+      cues.push(cue(0.18, 'pop', 0.36)); // Lower metric card pops
+      cues.push(cue(0.62, 'tick', 0.32)); // Progress bar lands cleanly
       break;
     }
 
