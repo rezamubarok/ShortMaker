@@ -189,19 +189,20 @@ function buildVisualPrompt(
 
   if (mode === 'cutout_sticker') {
     return [
-      `Create a single bold, iconic centered object/character illustration of: ${subjectPrompt}.`,
-      `Art style: ${styleDesc}.`,
-      `CRITICAL ISOLATION RULE: Place the single subject cleanly centered with breathing room on a 100% flat uniform pure neon-green chroma key background (#00FF00). ZERO floor shadow, ZERO gradient, ZERO background props.`,
-      `STRICT RULES: ZERO text, ZERO letters, ZERO numbers, ZERO watermarks, ZERO logos.`,
+      `EXACT LITERAL SUBJECT: ${subjectPrompt}.`,
+      `Show this exact physical object/character clearly and unmistakably with expressive storytelling detail.`,
+      `Visual style: ${styleDesc}.`,
+      `ISOLATION: Single subject cleanly centered on a 100% uniform pure neon-green chroma key background (#00FF00) with ZERO floor shadows and ZERO background clutter.`,
+      `STRICT: NO text, NO words, NO letters, NO numbers, NO watermarks.`,
     ].join(' ');
   }
 
   return [
-    `Create a stunning, cinematic, visually captivating editorial scene illustration depicting: ${subjectPrompt}.`,
-    `Art style: ${styleDesc}.`,
-    `Color harmony: harmonize naturally with primary color ${artDirection.palette.primary}, secondary ${artDirection.palette.secondary}, and background mood ${artDirection.isDarkTheme ? 'deep cinematic dark lighting' : 'clean rich editorial daylight'}.`,
-    `Composition: bold dramatic focal subject in the center with rich visual storytelling details, strong depth of field, studio lighting, instantly eye-catching on a mobile screen.`,
-    `STRICT RULES: ZERO text, ZERO words, ZERO letters, ZERO numbers, ZERO UI labels, ZERO watermarks.`,
+    `EXACT LITERAL SCENE TO ILLUSTRATE: ${subjectPrompt}.`,
+    `Focus 100% on clearly, literally depicting the exact subjects, human action/emotion, and physical props described above so any viewer immediately understands the story without reading text.`,
+    `Visual art style: ${styleDesc}.`,
+    `Lighting & color palette: harmonize with ${artDirection.palette.primary} and ${artDirection.palette.secondary} in ${artDirection.isDarkTheme ? 'cinematic moody lighting' : 'clean bright editorial lighting'}.`,
+    `STRICT: NO text, NO words, NO letters, NO numbers, NO UI labels, NO watermarks.`,
   ].join(' ');
 }
 

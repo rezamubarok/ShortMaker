@@ -190,15 +190,15 @@ export async function runSemanticAlignmentAudit(
     moduleData: s.moduleData,
   }));
 
-  const prompt = `You are a strict Fact-Checker & Motion Graphics QA Supervisor.
+  const prompt = `You are a strict Fact-Checker & Motion Graphics Relevance Supervisor.
 Audit every scene below for:
-1. SEMANTIC ALIGNMENT: Do the on-screen headline, numbers, chart labels, comparison items, and facts match the exact spoken "narration" of that scene?
-2. LANGUAGE CONSISTENCY: All on-screen text MUST be crisp, natural ${project.language === 'id' ? 'Indonesian (ID)' : 'English (US)'} with zero typos, zero placeholder words ("Item 1", "Sample"), and zero overly long text blocks.
+1. LITERAL VISUAL-TO-NARRATION RELEVANCE: Do the on-screen headline, stat values, chart labels, comparison items, and visual metaphors DIRECTLY match what the exact spoken "narration" says? If a scene shows generic/unrelated text, patch it immediately to mirror the narration's exact numbers and subject!
+2. STRICT 100% LANGUAGE LOCK: All on-screen text MUST be crisp, natural ${project.language === 'id' ? 'Indonesian (ID) — replace ANY stray English filler like "WATCH THIS", "VISUAL STORY", "KEY IMPACT", "WINNER", "FEATURED" with natural Indonesian!' : 'English (US)'} with zero typos, zero placeholder words, and short punchy labels (headline <= 4 words).
 
 SCENES TO AUDIT:
 ${JSON.stringify(payload, null, 2)}
 
-Only return patches for scenes that actually have an alignment issue, typo, placeholder, or bloated text. If everything is accurate, return empty patches [].
+Only return patches for scenes that have a relevance mismatch, stray wrong-language label, typo, placeholder, or bloated text. If everything is accurate, return empty patches [].
 
 Return ONLY valid JSON:
 {
@@ -207,8 +207,8 @@ Return ONLY valid JSON:
     {
       "sceneIndex": 0,
       "reason": "Short explanation of fix",
-      "headline": "Optional improved short headline (<=5 words)",
-      "sublabel": "Optional improved short sublabel",
+      "headline": "Optional improved short headline (<=4 words)",
+      "sublabel": "Optional improved short sublabel in ${project.language === 'id' ? 'Indonesian' : 'English'}",
       "moduleDataPatch": { "optional keys to merge into moduleData" }
     }
   ]

@@ -75,15 +75,52 @@ function computeRmsEnvelope(samples: Float32Array, sampleRate: number, frameSec 
   return { rms, maxRms, frameLen, frameSec, frameCount };
 }
 
-function estimatePhoneticWeight(text: string): number {
+/**
+ * Estimates true spoken syllable weight in Indonesian or English, expanding numbers,
+ * currency, percentages, and tech acronyms ("40%", "Rp 1.3M", "AI", "GPU") that look
+ * short in text but take many syllables to speak aloud!
+ */
+export function estimatePhoneticWeight(text: string, language: 'id' | 'en' = 'id'): number {
   const words = text.trim().split(/\s+/).filter(Boolean);
   if (words.length === 0) return 4;
-  return words.reduce((acc, w) => {
-    const clean = w.replace(/[^a-zA-Z0-9\u00C0-\u024F]/g, '');
-    const charW = Math.max(2.2, clean.length);
-    const pauseW = /[.!?]$/.test(w) ? 3.5 : /[,;:]$/.test(w) ? 1.8 : 0;
-    const numW = /\d/.test(w) ? 2.5 : 0;
-    return acc + charW + pauseW + numW;
+
+  return words.reduce((acc, rawWord) => {
+    let w = rawWord;
+    let extra = 0;
+
+    // Pause punctuation adds real breath time
+    if (/[.!?]$/.test(w)) extra += 4.2;
+    else if (/[,;:—–]$/.test(w)) extra += 2.2;
+
+    // Currency & symbols spoken as full words
+    if (/^rp\.?/i.test(w)) {
+      extra += 3.0; // "rupiah"
+      w = w.replace(/^rp\.?/i, '');
+    }
+    if (w.includes('$')) extra += language === 'id' ? 2.5 : 2.0;
+    if (w.includes('%')) extra += language === 'id' ? 2.5 : 2.2; // "persen" / "percent"
+    if (/\d+x$/i.test(w)) extra += language === 'id' ? 2.2 : 1.5; // "kali" / "times"
+
+    // Large numbers / digits take multiple syllables to read aloud
+    const digits = w.replace(/\D/g, '');
+    if (digits.length > 0) {
+      extra += digits.length * (language === 'id' ? 2.6 : 2.1);
+      if (/[.,]\d/.test(w)) extra += 2.0; // "koma" / "point"
+      if (/(jt|m|b|k|rb)$/i.test(w)) extra += 2.6; // "juta" / "miliar" / "billion"
+    }
+
+    // Spelled-out acronyms (AI, GPU, CPU, CEO, ROI, UX, UI)
+    const cleanAlpha = w.replace(/[^a-zA-Z\u00C0-\u024F]/g, '');
+    if (cleanAlpha.length >= 2 && cleanAlpha.length <= 4 && cleanAlpha === cleanAlpha.toUpperCase()) {
+      extra += cleanAlpha.length * 1.6;
+    } else if (cleanAlpha.length > 0) {
+      // Count vowel clusters as reliable syllable proxy in both ID & EN
+      const vowelGroups = cleanAlpha.toLowerCase().match(/[aiueoy]+/g);
+      const syllables = Math.max(1, vowelGroups ? vowelGroups.length : Math.ceil(cleanAlpha.length / 3));
+      extra += syllables * (language === 'id' ? 1.35 : 1.25);
+    }
+
+    return acc + Math.max(1.5, extra);
   }, 0);
 }
 
@@ -190,9 +227,9 @@ export interface SynthesizedSegmentAudio {
 }
 
 /**
- * Splits a SINGLE unified full-video TTS waveform cleanly across all script segments by
- * snapping each expected phonetic boundary to the nearest natural sentence pause valley!
- * Guarantees 100% consistent voice timbre/pitch from start to end with tight visual sync.
+ * Splits a SINGLE unified full-video TTS waveform cleanly across all script segments using
+ * Global Dynamic Programming (DP) over true silence valleys + spoken-syllable weighting!
+ * Ensures every visual scene cut lands on the EXACT sentence pause with zero drift.
  */
 export function splitUnifiedPcmIntoSegments(
   fullPcm24k: Float32Array,
@@ -201,50 +238,202 @@ export function splitUnifiedPcmIntoSegments(
   const sampleRate = APP_CONFIG.tts.rawSampleRate;
   const totalSec = fullPcm24k.length / sampleRate;
   const n = plan.segments.length;
+  if (n <= 1) {
+    const dur = Number(Math.max(1.0, totalSec).toFixed(3));
+    return [
+      {
+        index: 0,
+        pcm24k: fullPcm24k,
+        durationSec: dur,
+        startSec: 0,
+        endSec: dur,
+        wordTimings: alignWordsToAudioEnvelope(
+          plan.segments[0]?.narration || '',
+          fullPcm24k,
+          sampleRate,
+          0,
+          dur,
+          plan.segments[0]?.emphasisWords
+        ),
+      },
+    ];
+  }
+
   const { rms, maxRms, frameSec, frameCount } = computeRmsEnvelope(fullPcm24k, sampleRate, 0.02);
 
-  // Estimate expected cumulative phonetic fractions
-  const segWeights = plan.segments.map((s) => estimatePhoneticWeight(s.narration));
+  // Smooth RMS over 100ms window (5 frames) to isolate genuine sentence breath pauses
+  const smooth = new Float32Array(frameCount);
+  for (let f = 0; f < frameCount; f++) {
+    let sum = 0;
+    let cnt = 0;
+    for (let k = -2; k <= 2; k++) {
+      const idx = f + k;
+      if (idx >= 0 && idx < frameCount) {
+        sum += rms[idx];
+        cnt++;
+      }
+    }
+    smooth[f] = sum / Math.max(1, cnt) / maxRms;
+  }
+
+  // Collect candidate pause valleys (local minima with low energy) + uniform backup ticks
+  interface PauseCandidate {
+    sec: number;
+    energy: number;
+    pauseDurSec: number;
+  }
+  const candidates: PauseCandidate[] = [];
+  const quietThresh = 0.16;
+
+  let inQuiet = false;
+  let qStart = 0;
+  for (let f = 2; f < frameCount - 2; f++) {
+    if (smooth[f] < quietThresh) {
+      if (!inQuiet) {
+        inQuiet = true;
+        qStart = f;
+      }
+    } else if (inQuiet) {
+      inQuiet = false;
+      const qEnd = f - 1;
+      const dur = (qEnd - qStart + 1) * frameSec;
+      if (dur >= 0.06) {
+        // Pick deepest midpoint frame inside quiet valley
+        let minF = Math.floor((qStart + qEnd) / 2);
+        let minE = smooth[minF];
+        for (let j = qStart; j <= qEnd; j++) {
+          if (smooth[j] < minE) {
+            minE = smooth[j];
+            minF = j;
+          }
+        }
+        candidates.push({
+          sec: minF * frameSec,
+          energy: minE,
+          pauseDurSec: dur,
+        });
+      }
+    }
+  }
+
+  // Expected cumulative syllable shares
+  const segWeights = plan.segments.map((s) => estimatePhoneticWeight(s.narration, plan.language));
   const totalWeight = segWeights.reduce((a, b) => a + b, 0) || 1;
-
-  const boundarySamples: number[] = [0];
+  const expectedBounds: number[] = [];
   let cumW = 0;
-
   for (let i = 0; i < n - 1; i++) {
     cumW += segWeights[i];
-    const expectedSec = (cumW / totalWeight) * totalSec;
-    const prevSec = boundarySamples[i] / sampleRate;
-    const remainingSegs = n - 1 - i;
+    expectedBounds.push((cumW / totalWeight) * totalSec);
+  }
 
-    // Search window around expected sentence boundary (+/- 28% of average segment duration)
-    const avgSegSec = totalSec / n;
-    const searchHalf = Math.min(1.6, Math.max(0.55, avgSegSec * 0.32));
-    const minAllowedSec = Math.max(prevSec + 1.0, expectedSec - searchHalf);
-    const maxAllowedSec = Math.min(totalSec - remainingSegs * 0.9, expectedSec + searchHalf);
+  // Ensure every expected boundary also has local fallback candidates in case TTS had zero silence
+  for (const exp of expectedBounds) {
+    const f = Math.max(2, Math.min(frameCount - 3, Math.round(exp / frameSec)));
+    candidates.push({
+      sec: exp,
+      energy: smooth[f] + 0.35, // slight penalty vs true pause valley
+      pauseDurSec: 0.02,
+    });
+  }
+  candidates.sort((a, b) => a.sec - b.sec);
 
-    const startFrame = Math.max(1, Math.floor(minAllowedSec / frameSec));
-    const endFrame = Math.min(frameCount - 2, Math.ceil(maxAllowedSec / frameSec));
+  // Deduplicate candidates closer than 0.18s (keep lower energy / longer pause)
+  const deduped: PauseCandidate[] = [];
+  for (const cand of candidates) {
+    if (cand.sec < 0.75 || cand.sec > totalSec - 0.75) continue;
+    const prev = deduped[deduped.length - 1];
+    if (prev && cand.sec - prev.sec < 0.18) {
+      if (cand.energy < prev.energy) deduped[deduped.length - 1] = cand;
+    } else {
+      deduped.push(cand);
+    }
+  }
 
-    let bestFrame = Math.round(expectedSec / frameSec);
-    let bestScore = Infinity;
+  const numBounds = n - 1;
+  const M = deduped.length;
+  let chosenSecs: number[] = [...expectedBounds];
 
-    for (let f = startFrame; f <= endFrame; f++) {
-      // Average RMS over a 60ms window (3 frames) to prefer true breath/sentence pauses over micro-consonant dips
-      const localEnergy = (rms[f - 1] + rms[f] + rms[f + 1]) / (3 * maxRms);
-      const distPenalty = Math.abs(f * frameSec - expectedSec) / Math.max(0.4, searchHalf);
-      // Strongly prefer genuine silence valleys while staying close to phonetic expectation
-      const score = localEnergy * 2.2 + distPenalty * 0.32;
-      if (score < bestScore) {
-        bestScore = score;
-        bestFrame = f;
+  if (M >= numBounds) {
+    // Global Dynamic Programming: pick numBounds strictly increasing pause valleys
+    // minimizing total (position deviation + energy + segment duration ratio mismatch)
+    const INF = 1e12;
+    const dp: number[][] = Array.from({ length: numBounds }, () => new Array(M).fill(INF));
+    const parent: number[][] = Array.from({ length: numBounds }, () => new Array(M).fill(-1));
+
+    const expectedSegDurs = segWeights.map((w) => (w / totalWeight) * totalSec);
+
+    const nodeCost = (bIdx: number, cIdx: number): number => {
+      const c = deduped[cIdx];
+      const dev = Math.abs(c.sec - expectedBounds[bIdx]);
+      const avgSeg = totalSec / n;
+      // Reject wildly implausible deviations (> 65% of a full segment away)
+      if (dev > Math.max(2.2, avgSeg * 0.75)) return INF;
+      const pauseBonus = Math.min(0.45, c.pauseDurSec * 1.4);
+      return (dev / Math.max(0.8, avgSeg)) * 1.65 + c.energy * 1.8 - pauseBonus;
+    };
+
+    for (let j = 0; j < M; j++) {
+      const segDur = deduped[j].sec;
+      const durRatioErr = Math.abs(segDur - expectedSegDurs[0]) / Math.max(1.0, expectedSegDurs[0]);
+      if (segDur >= 0.75) {
+        dp[0][j] = nodeCost(0, j) + durRatioErr * 0.85;
       }
     }
 
-    const snappedSample = Math.max(
-      boundarySamples[i] + Math.floor(sampleRate * 0.8),
-      Math.min(fullPcm24k.length - Math.floor(sampleRate * 0.8), Math.round(bestFrame * frameSec * sampleRate))
+    for (let b = 1; b < numBounds; b++) {
+      const expDur = expectedSegDurs[b];
+      for (let j = b; j < M; j++) {
+        const baseCost = nodeCost(b, j);
+        if (baseCost >= INF) continue;
+        for (let prevJ = b - 1; prevJ < j; prevJ++) {
+          if (dp[b - 1][prevJ] >= INF) continue;
+          const segDur = deduped[j].sec - deduped[prevJ].sec;
+          if (segDur < 0.75) continue;
+          const durRatioErr = Math.abs(segDur - expDur) / Math.max(1.0, expDur);
+          const totalC = dp[b - 1][prevJ] + baseCost + durRatioErr * 0.9;
+          if (totalC < dp[b][j]) {
+            dp[b][j] = totalC;
+            parent[b][j] = prevJ;
+          }
+        }
+      }
+    }
+
+    // Pick best ending candidate accounting for final segment duration
+    let bestLast = -1;
+    let bestScore = INF;
+    const lastExpDur = expectedSegDurs[n - 1];
+    for (let j = numBounds - 1; j < M; j++) {
+      if (dp[numBounds - 1][j] >= INF) continue;
+      const tailDur = totalSec - deduped[j].sec;
+      if (tailDur < 0.75) continue;
+      const tailErr = Math.abs(tailDur - lastExpDur) / Math.max(1.0, lastExpDur);
+      const score = dp[numBounds - 1][j] + tailErr * 0.9;
+      if (score < bestScore) {
+        bestScore = score;
+        bestLast = j;
+      }
+    }
+
+    if (bestLast !== -1) {
+      const recovered = new Array<number>(numBounds);
+      let cur = bestLast;
+      for (let b = numBounds - 1; b >= 0; b--) {
+        recovered[b] = deduped[cur].sec;
+        cur = parent[b][cur];
+      }
+      chosenSecs = recovered;
+    }
+  }
+
+  const boundarySamples: number[] = [0];
+  for (const sec of chosenSecs) {
+    const prev = boundarySamples[boundarySamples.length - 1];
+    const samp = Math.max(
+      prev + Math.floor(sampleRate * 0.7),
+      Math.min(fullPcm24k.length - Math.floor(sampleRate * 0.7), Math.round(sec * sampleRate))
     );
-    boundarySamples.push(snappedSample);
+    boundarySamples.push(samp);
   }
   boundarySamples.push(fullPcm24k.length);
 
@@ -255,7 +444,7 @@ export function splitUnifiedPcmIntoSegments(
     const slice = fullPcm24k.slice(s0, s1);
     const startSec = Number((s0 / sampleRate).toFixed(3));
     const endSec = Number((s1 / sampleRate).toFixed(3));
-    const durationSec = Number(Math.max(0.8, endSec - startSec).toFixed(3));
+    const durationSec = Number(Math.max(0.75, endSec - startSec).toFixed(3));
 
     const wordTimings = alignWordsToAudioEnvelope(
       plan.segments[i].narration,

@@ -43,6 +43,11 @@ export const PreviewPlayer: React.FC<PreviewPlayerProps> = ({
   const [exportProg, setExportProg] = useState<Mp4ExportProgress | null>(null);
   const [exportInfo, setExportInfo] = useState<string | null>(null);
   const [exportErr, setExportErr] = useState<string | null>(null);
+  const [readyDownload, setReadyDownload] = useState<{
+    url: string;
+    filename: string;
+    sizeMb: string;
+  } | null>(null);
 
   const stopPlayback = () => {
     if (rafRef.current !== null) {
@@ -61,9 +66,15 @@ export const PreviewPlayer: React.FC<PreviewPlayerProps> = ({
     setIsPlaying(false);
   };
 
-  // Cleanup audio on unmount or project swap
+  // Cleanup audio & persistent blob URL on unmount or project swap
   useEffect(() => {
     stopPlayback();
+    setReadyDownload((prev) => {
+      if (prev?.url) URL.revokeObjectURL(prev.url);
+      return null;
+    });
+    setExportInfo(null);
+    setExportErr(null);
     return () => {
       stopPlayback();
       if (audioCtxRef.current) {
@@ -145,20 +156,30 @@ export const PreviewPlayer: React.FC<PreviewPlayerProps> = ({
     setExporting(true);
     setExportErr(null);
     setExportInfo(null);
+    if (readyDownload?.url) {
+      URL.revokeObjectURL(readyDownload.url);
+      setReadyDownload(null);
+    }
+
     try {
       const res = await exportProjectToMp4(project, assets, exportFps, (p) => {
         setExportProg(p);
       });
       const url = URL.createObjectURL(res.blob);
+      const sizeMb = (res.sizeBytes / (1024 * 1024)).toFixed(1);
+      // Keep blob URL alive persistently (NEVER revoke after 4s — mobile browsers need extra time!)
+      setReadyDownload({ url, filename: res.filename, sizeMb });
+
       const a = document.createElement('a');
       a.href = url;
       a.download = res.filename;
+      a.rel = 'noopener';
       document.body.appendChild(a);
       a.click();
       a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
+
       setExportInfo(
-        `${res.filename} (${(res.sizeBytes / (1024 * 1024)).toFixed(1)} MB · ${res.fps}fps · ${res.codecSummary})`
+        `${res.resolutionLabel} · ${sizeMb} MB · ${res.fps}fps · ${res.codecSummary}`
       );
     } catch (err) {
       setExportErr(err instanceof Error ? err.message : 'Gagal export MP4.');
@@ -300,6 +321,17 @@ export const PreviewPlayer: React.FC<PreviewPlayerProps> = ({
                 style={{ width: `${exportProg.percent}%` }}
               />
             </div>
+          )}
+
+          {readyDownload && (
+            <a
+              href={readyDownload.url}
+              download={readyDownload.filename}
+              className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-400/50 bg-emerald-500/15 px-3 py-2 text-xs font-extrabold text-emerald-200 transition hover:bg-emerald-500/25"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>Simpan File MP4 ({readyDownload.sizeMb} MB)</span>
+            </a>
           )}
 
           {exportInfo && (

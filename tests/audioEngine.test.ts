@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   alignWordsToAudioEnvelope,
   decodePcm16Base64ToFloat32,
+  estimatePhoneticWeight,
   splitUnifiedPcmIntoSegments,
   trimLeadingTrailingSilence,
 } from '../src/services/audioEngine';
@@ -96,5 +97,13 @@ describe('audioEngine PCM decoding and word alignment', () => {
     expect(segs[1].endSec).toBeGreaterThan(5.75);
     expect(segs[1].endSec).toBeLessThan(6.25);
     expect(segs[2].endSec).toBeCloseTo(9.0, 1);
+  });
+
+  it('expands numbers, currency, percentages, and acronyms into accurate spoken syllable weight', () => {
+    const plainShort = estimatePhoneticWeight('tes', 'id');
+    const currencyLong = estimatePhoneticWeight('Rp1.3M', 'id');
+    const percentLong = estimatePhoneticWeight('40%', 'id');
+    expect(currencyLong).toBeGreaterThan(plainShort * 4);
+    expect(percentLong).toBeGreaterThan(plainShort * 3);
   });
 });

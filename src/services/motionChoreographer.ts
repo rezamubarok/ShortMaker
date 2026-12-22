@@ -238,17 +238,22 @@ ${JSON.stringify(segmentsSummary, null, 2)}
 COMPLETE 44-MODULE MOTION GRAPHICS LIBRARY (pick the most vivid visual metaphor for each beat!):
 ${catalogPrompt}
 
-STRICT VISUAL EXCELLENCE & ANTI-PPT RULES:
-1. RICH AI VISUAL STORYTELLING (CRITICAL!): Viewers scroll past plain text/boxy charts. You MUST weave bespoke AI illustrations into 60–80% of the video (4–6 scenes total!):
-   - Scene #0 (HOOK) MUST use "illustrated_story_stage" or "editorial_cutout_stage" with a jaw-dropping visual metaphor so the very first second stops the scroll!
-   - Use "illustrated_story_stage" (cinematic artwork + floating HUD stat badge & callout tag), "split_visual_data" (artwork on top + live animated metric/progress bar below), and "editorial_cutout_stage" (die-cut sticker cutout + animated tags) generously across storytelling/metaphor/payoff scenes!
-   - Alternate them with crisp high-impact data/comparison/editorial modules (bar_race, line_trend, candlestick_chart, versus_slam, newspaper_highlighter, anatomy_spotlight, isometric_stack, flowchart_network, big_counter, timeline_vertical). You may ALSO attach an optional "cutoutPrompt" with visualImageMode: "editorial_backdrop" to 1–2 data scenes for subtle atmospheric illustration depth!
-2. ZERO consecutive identical moduleType. Maximize visual variety.
-3. ACCURACY FIRST: Every number, chart label, comparison side, timeline event, and visual illustration prompt MUST directly depict what the narration says in that exact segment! Never use generic placeholder text.
-4. SHORT CRISP LABELS: Keep "headline" ultra-punchy (2–4 words max, NO trailing period!). Bold Karaoke Captions already sit at the bottom.
-5. Whenever you include "cutoutPrompt", write a vivid, concrete ENGLISH visual art direction prompt describing the exact object, character action, scene metaphor, and lighting (ZERO text/words inside the image!).
-6. Vary "transitionIn" from: ${VALID_TRANSITIONS.join(', ')}.
-7. Vary camera zooms/pans gently (zoomStart/End between 0.98 and 1.09) so the world feels alive without clipping.
+STRICT VISUAL RELEVANCE, LANGUAGE LOCK & ANTI-PPT RULES:
+1. LITERAL 1-TO-1 RELEVANCE (HIGHEST PRIORITY!): A viewer watching on mute MUST immediately understand what the narrator is talking about from the visual alone!
+   - NEVER use vague/abstract visuals ("glowing nebula", "futuristic energy", "abstract tech lines").
+   - EVERY scene's moduleType, moduleData, headline, AND cutoutPrompt MUST LITERALLY depict the exact concrete subject, object, person/action, or numbers spoken in THAT scene's narration!
+   - Example: If narration mentions "kopi hanya menunda rasa lelah", the cutoutPrompt MUST show a steaming coffee cup trying to prop up a heavy sleepy eyelid or drained battery — NOT a generic brain!
+   - Example: If narration compares two numbers or items, use "versus_slam", "bar_race", or "split_visual_data" with THOSE EXACT numbers & labels from the narration!
+2. 100% LANGUAGE LOCK: The video language is ${plan.language === 'id' ? 'INDONESIAN (ID)' : 'ENGLISH (US)'}.
+   - ${plan.language === 'id' ? 'ALL on-screen text (headline, sublabel, badgeText, pointerText, statLabel, caption, chart labels, checklist items, quote) MUST be crisp natural INDONESIAN! ZERO stray English filler labels like "WATCH THIS", "VISUAL STORY", "KEY IMPACT", "WINNER", "FEATURED".' : 'ALL on-screen text MUST be crisp native US English.'}
+3. RICH AI VISUAL STORYTELLING (60–80% of scenes / 4–6 scenes total!):
+   - Scene #0 (HOOK) MUST use "illustrated_story_stage" or "editorial_cutout_stage" with a literal, scroll-stopping concrete illustration of the hook's exact subject!
+   - Alternate "illustrated_story_stage", "split_visual_data", and "editorial_cutout_stage" with exact data/comparison/editorial modules (bar_race, line_trend, candlestick_chart, versus_slam, newspaper_highlighter, anatomy_spotlight, isometric_stack, flowchart_network, big_counter, timeline_vertical).
+4. ZERO consecutive identical moduleType.
+5. SHORT CRISP LABELS: Keep "headline" ultra-punchy (2–4 words max, NO trailing period!) directly echoing the key phrase of that sentence.
+6. Whenever you include "cutoutPrompt", write a HYPER-LITERAL ENGLISH visual description specifying: (a) EXACT subject/object/person, (b) EXACT action/pose/state, (c) EXACT props/environment matching that sentence (ZERO text/words inside the generated image!).
+7. Vary "transitionIn" from: ${VALID_TRANSITIONS.join(', ')}.
+8. Vary camera zooms/pans gently (zoomStart/End between 0.98 and 1.09).
 
 Return ONLY valid JSON:
 {
@@ -288,14 +293,15 @@ Return ONLY valid JSON:
     );
   }
 
+  const isId = plan.language === 'id';
   // Guarantee visual richness: ensure at least the Hook (#0) and >= 50% of scenes carry AI illustrations!
   const withVisualCount = scenes.filter((s) => Boolean(s.cutoutPrompt)).length;
   if (scenes[0] && !scenes[0].cutoutPrompt) {
     scenes[0].moduleType = 'illustrated_story_stage';
     scenes[0].visualImageMode = 'hero_illustration';
-    scenes[0].cutoutPrompt = `Dramatic cinematic editorial illustration representing: ${plan.segments[0].visualIntent || plan.segments[0].narration}`;
+    scenes[0].cutoutPrompt = `Literal concrete editorial scene clearly illustrating: ${plan.segments[0].visualIntent || plan.segments[0].narration}`;
     scenes[0].moduleData = {
-      badgeText: scenes[0].sublabel || 'WATCH THIS',
+      badgeText: scenes[0].sublabel || (isId ? 'FAKTA UTAMA' : 'KEY HOOK'),
       statValue: plan.segments[0].keyFactOrNumber || '',
       statLabel: scenes[0].headline,
       pointerText: scenes[0].headline,
@@ -307,7 +313,7 @@ Return ONLY valid JSON:
       if (curCount >= Math.min(5, Math.ceil(scenes.length * 0.65))) break;
       if (!scenes[i].cutoutPrompt && i % 2 === 0) {
         const seg = plan.segments[i];
-        scenes[i].cutoutPrompt = `Editorial motion-graphics scene illustration depicting: ${seg.visualIntent || seg.narration}`;
+        scenes[i].cutoutPrompt = `Literal concrete editorial illustration showing: ${seg.visualIntent || seg.narration}`;
         if (
           scenes[i].moduleType === 'kinetic_slam_headline' ||
           scenes[i].moduleType === 'stat_spotlight_ring' ||
@@ -321,10 +327,10 @@ Return ONLY valid JSON:
                   metricValue: seg.keyFactOrNumber || scenes[i].headline.slice(0, 10),
                   metricLabel: scenes[i].headline,
                   barPct: 78,
-                  barCaption: scenes[i].sublabel || 'KEY INSIGHT',
+                  barCaption: scenes[i].sublabel || (isId ? 'POIN PENTING' : 'KEY INSIGHT'),
                 }
               : {
-                  badgeText: scenes[i].sublabel || 'VISUAL STORY',
+                  badgeText: scenes[i].sublabel || (isId ? 'VISUALISASI' : 'VISUAL'),
                   statValue: seg.keyFactOrNumber || '',
                   pointerText: scenes[i].headline,
                 };

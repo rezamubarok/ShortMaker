@@ -68,9 +68,12 @@ REQUIREMENTS:
   * Charon / Fenrir / Orus: deep, authoritative, investigative/finance/tech
 ${langRules}
 
-ACCURACY RULES:
+ACCURACY & LITERAL VISUAL RELEVANCE RULES:
 - Use realistic, well-established facts, clear mechanisms, or explicitly illustrative math examples (never invent fake citations).
-- Every segment MUST include a concrete "visualIntent" describing WHAT specific chart, diagram, comparison, UI, character reaction, or visual metaphor should appear on screen to prove that exact spoken sentence.
+- Every segment MUST include a HYPER-LITERAL, CONCRETE "visualIntent" describing the EXACT physical object, person/expression, chart numbers, or real-world scene that directly illustrates what the narrator is saying in THAT exact sentence.
+  * GOOD visualIntent: "Exhausted office worker rubbing tired eyes at a glowing laptop at 3:00 AM with a red battery icon at 20%"
+  * GOOD visualIntent: "Bar chart comparing Rp 1.3 Miliar (Age 20) vs Rp 420 Juta (Age 30) with golden coins stacked"
+  * BAD (FORBIDDEN) visualIntent: "Abstract futuristic glowing shapes" or "Cool tech background" — NEVER write vague/abstract visuals!
 
 Return ONLY valid JSON matching this schema:
 {
