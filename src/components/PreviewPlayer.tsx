@@ -33,6 +33,7 @@ export const PreviewPlayer: React.FC<PreviewPlayerProps> = ({
   const audioCtxRef = useRef<AudioContext | null>(null);
   const sourceRef = useRef<AudioBufferSourceNode | null>(null);
   const playStartWallRef = useRef<number>(0);
+  const playStartAudioCtxRef = useRef<number | null>(null);
   const playOffsetRef = useRef<number>(0);
   const rafRef = useRef<number | null>(null);
 
@@ -102,26 +103,41 @@ export const PreviewPlayer: React.FC<PreviewPlayerProps> = ({
     const startAt = fromSec >= project.totalDurationSec - 0.1 ? 0 : fromSec;
     playOffsetRef.current = startAt;
 
+    playStartAudioCtxRef.current = null;
     if (project.audioBuffer) {
       if (!audioCtxRef.current) {
         const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
         audioCtxRef.current = new AudioCtx();
       }
-      if (audioCtxRef.current.state === 'suspended') {
-        await audioCtxRef.current.resume().catch(() => undefined);
+      const actx = audioCtxRef.current;
+      if (actx.state === 'suspended') {
+        await actx.resume().catch(() => undefined);
       }
-      const src = audioCtxRef.current.createBufferSource();
+      const src = actx.createBufferSource();
       src.buffer = project.audioBuffer;
-      src.connect(audioCtxRef.current.destination);
-      src.start(0, startAt);
+      src.connect(actx.destination);
+      // Schedule with tiny 20ms lookahead & lock visual RAF directly to AudioContext hardware clock
+      const scheduledStart = actx.currentTime + 0.02;
+      src.start(scheduledStart, startAt);
       sourceRef.current = src;
+      playStartAudioCtxRef.current = scheduledStart;
     }
 
     playStartWallRef.current = performance.now();
     setIsPlaying(true);
 
     const tick = () => {
-      const elapsed = (performance.now() - playStartWallRef.current) / 1000;
+      let elapsed: number;
+      const actx = audioCtxRef.current;
+      if (actx && playStartAudioCtxRef.current !== null && actx.state === 'running') {
+        const latency =
+          (typeof actx.outputLatency === 'number' && actx.outputLatency > 0
+            ? actx.outputLatency
+            : actx.baseLatency || 0);
+        elapsed = Math.max(0, actx.currentTime - playStartAudioCtxRef.current - latency);
+      } else {
+        elapsed = (performance.now() - playStartWallRef.current) / 1000;
+      }
       const nowT = playOffsetRef.current + elapsed;
 
       if (nowT >= project.totalDurationSec) {

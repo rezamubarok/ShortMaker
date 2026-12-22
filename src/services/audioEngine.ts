@@ -1,5 +1,6 @@
 import { APP_CONFIG } from '../config/appConfig';
-import type { SceneSpec, ScriptPlan, SfxCue, SfxType, WordTiming } from '../types/motion';
+import { buildAccurateSfxTimeline } from '../engine/sfxChoreographer';
+import type { SceneSpec, ScriptPlan, SfxType, WordTiming } from '../types/motion';
 import { callGeminiGenerateContent } from './geminiClient';
 import { loadStudioSfxBuffers, type SfxAssetKey } from './sfxLibrary';
 
@@ -749,10 +750,10 @@ const STUDIO_SFX_LEVELS: Record<SfxType, number> = {
   impact: 1.45,
   pop: 1.45,
   type_click: 1.55,
-  tick: 1.25,
-  chime: 1.35,
-  shutter: 1.4,
-  marker: 1.35,
+  tick: 1.28,
+  chime: 1.65,
+  shutter: 1.42,
+  marker: 1.4,
   riser: 1.25,
 };
 
@@ -760,31 +761,36 @@ function scheduleStudioOrFallbackSfx(
   ctx: OfflineAudioContext,
   dest: AudioNode,
   studioBuffers: Map<SfxAssetKey, AudioBuffer>,
-  timeSec: number,
+  playStartSec: number,
   type: SfxType,
   gainScale = 1.0,
-  variantIndex = 0
+  variantIndex = 0,
+  preferredAssetKey?: SfxAssetKey,
+  bufferOffsetSec = 0
 ): void {
-  const t = Math.max(0.01, timeSec);
+  const t = Math.max(0.005, playStartSec);
   const key: SfxAssetKey =
-    type === 'whoosh' && variantIndex % 2 === 1 && studioBuffers.has('whoosh2')
-      ? 'whoosh2'
-      : type;
+    preferredAssetKey && studioBuffers.has(preferredAssetKey)
+      ? preferredAssetKey
+      : type === 'whoosh' && variantIndex % 2 === 1 && studioBuffers.has('whoosh2')
+        ? 'whoosh2'
+        : type;
   const sampleBuf = studioBuffers.get(key);
 
   if (sampleBuf) {
     const src = ctx.createBufferSource();
     src.buffer = sampleBuf;
-    // Slight deterministic playbackRate variation (+/- 4%) keeps repeated pops/ticks organic
-    const rateJitter = 1 + (((variantIndex * 37) % 9) - 4) * 0.01;
+    // Keep playbackRate near 1.0 (+/- 2%) so peak-aligned timing stays frame-accurate!
+    const rateJitter = 1 + (((variantIndex * 37) % 5) - 2) * 0.008;
     src.playbackRate.setValueAtTime(rateJitter, t);
 
     const gNode = ctx.createGain();
-    const level = Math.max(0.55, Math.min(2.0, (STUDIO_SFX_LEVELS[type] ?? 1.35) * gainScale));
+    const level = Math.max(0.55, Math.min(2.1, (STUDIO_SFX_LEVELS[type] ?? 1.35) * gainScale));
     gNode.gain.setValueAtTime(level, t);
 
     src.connect(gNode).connect(dest);
-    src.start(t);
+    const safeOffset = Math.max(0, Math.min(sampleBuf.duration - 0.02, bufferOffsetSec));
+    src.start(t, safeOffset);
     return;
   }
 
@@ -884,42 +890,20 @@ export async function renderFinalAudioMix(
   sfxBus.gain.setValueAtTime(1.85, 0);
   sfxBus.connect(sfxPresence).connect(masterLimiter);
 
-  scenes.forEach((scene, idx) => {
-    // Crisp transition SFX at EVERY scene cut
-    if (idx > 0) {
-      const transSfx: SfxType =
-        scene.transitionIn === 'hard_punch'
-          ? 'impact'
-          : scene.transitionIn === 'split_shutter'
-            ? 'shutter'
-            : scene.transitionIn === 'iris_circle'
-              ? 'pop'
-              : 'whoosh';
-      scheduleStudioOrFallbackSfx(
-        ctx,
-        sfxBus,
-        studioBuffers,
-        Math.max(0.02, scene.startSec - 0.14),
-        transSfx,
-        1.0,
-        idx
-      );
-    } else {
-      // Opening Hook Impact + crisp visual reveal pop
-      scheduleStudioOrFallbackSfx(ctx, sfxBus, studioBuffers, 0.02, 'impact', 1.0, 0);
-    }
-
-    const cues: SfxCue[] =
-      Array.isArray(scene.sfxCues) && scene.sfxCues.length > 0
-        ? scene.sfxCues
-        : [{ offsetRatio: 0.18, type: 'pop', gain: 0.35 }];
-
-    cues.forEach((cue, cIdx) => {
-      const cueTime =
-        scene.startSec + Math.max(0.03, Math.min(0.92, cue.offsetRatio)) * scene.durationSec;
-      const scale = Math.max(0.65, Math.min(1.15, (cue.gain ?? 0.32) / 0.32));
-      scheduleStudioOrFallbackSfx(ctx, sfxBus, studioBuffers, cueTime, cue.type, scale, idx + cIdx);
-    });
+  // Schedule all peak-aligned, frame-exact transition + module animation SFX events!
+  const timelineEvents = buildAccurateSfxTimeline(scenes, totalDurationSec);
+  timelineEvents.forEach((ev) => {
+    scheduleStudioOrFallbackSfx(
+      ctx,
+      sfxBus,
+      studioBuffers,
+      ev.playStartSec,
+      ev.type,
+      ev.gainScale,
+      ev.variantIndex,
+      ev.assetKey,
+      ev.bufferOffsetSec
+    );
   });
 
   return await ctx.startRendering();

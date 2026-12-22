@@ -1,4 +1,5 @@
 import { ALL_MODULE_TYPES, buildCompactCatalogPrompt } from '../config/moduleCatalog';
+import { deriveModuleSfxCues } from '../engine/sfxChoreographer';
 import type {
   ArtDirectionSpec,
   CameraRigSpec,
@@ -69,53 +70,6 @@ function clampNum(v: unknown, min: number, max: number, fallback: number): numbe
   return Math.max(min, Math.min(max, n));
 }
 
-function defaultSfxForModule(moduleType: ModuleType): SfxCue[] {
-  if (
-    moduleType === 'big_counter' ||
-    moduleType === 'bar_race' ||
-    moduleType === 'line_trend' ||
-    moduleType === 'candlestick_chart' ||
-    moduleType === 'multiplier_calc'
-  ) {
-    return [
-      { offsetRatio: 0.14, type: 'pop', gain: 0.28 },
-      { offsetRatio: 0.35, type: 'tick', gain: 0.24 },
-      { offsetRatio: 0.55, type: 'tick', gain: 0.24 },
-      { offsetRatio: 0.72, type: 'chime', gain: 0.28 },
-    ];
-  }
-  if (moduleType === 'newspaper_highlighter' || moduleType === 'paper_collage_pinboard') {
-    return [
-      { offsetRatio: 0.12, type: 'shutter', gain: 0.28 },
-      { offsetRatio: 0.32, type: 'marker', gain: 0.36 },
-    ];
-  }
-  if (moduleType === 'versus_slam' || moduleType === 'evidence_stamp_card' || moduleType === 'kinetic_slam_headline') {
-    return [
-      { offsetRatio: 0.12, type: 'impact', gain: 0.42 },
-      { offsetRatio: 0.48, type: 'pop', gain: 0.26 },
-    ];
-  }
-  if (moduleType === 'code_terminal' || moduleType === 'search_spotlight' || moduleType === 'chat_cascade') {
-    return [
-      { offsetRatio: 0.15, type: 'type_click', gain: 0.26 },
-      { offsetRatio: 0.34, type: 'type_click', gain: 0.26 },
-      { offsetRatio: 0.54, type: 'pop', gain: 0.3 },
-    ];
-  }
-  if (moduleType === 'cta_action_outro') {
-    return [
-      { offsetRatio: 0.12, type: 'pop', gain: 0.3 },
-      { offsetRatio: 0.44, type: 'type_click', gain: 0.36 },
-      { offsetRatio: 0.46, type: 'chime', gain: 0.34 },
-    ];
-  }
-  return [
-    { offsetRatio: 0.14, type: 'pop', gain: 0.3 },
-    { offsetRatio: 0.56, type: 'chime', gain: 0.22 },
-  ];
-}
-
 function sanitizeScene(
   raw: RawChoreoScene | undefined,
   idx: number,
@@ -157,17 +111,6 @@ function sanitizeScene(
     .trim()
     .slice(0, 44);
 
-  const validSfx =
-    Array.isArray(raw?.sfxCues) && raw.sfxCues.length > 0
-      ? raw.sfxCues
-          .slice(0, 5)
-          .map((c) => ({
-            offsetRatio: clampNum(c.offsetRatio, 0.05, 0.9, 0.25),
-            type: c.type || 'pop',
-            gain: clampNum(c.gain, 0.12, 0.55, 0.3),
-          }))
-      : defaultSfxForModule(mod);
-
   const isVisualHeroMod =
     mod === 'editorial_cutout_stage' ||
     mod === 'illustrated_story_stage' ||
@@ -186,7 +129,7 @@ function sanitizeScene(
       ? `Editorial cinematic visual depicting ${draft.visualIntent || draft.narration}`.slice(0, 220)
       : undefined;
 
-  return {
+  const scene: SceneSpec = {
     id: `scene-${idx + 1}-${Date.now().toString(36).slice(-4)}`,
     index: idx,
     beatRole: draft.beatRole,
@@ -205,10 +148,12 @@ function sanitizeScene(
     visualImageMode: cutoutPrompt ? inferredMode : undefined,
     camera: normalizeCamera(raw?.camera, idx),
     transitionIn,
-    sfxCues: validSfx,
+    sfxCues: [],
     wordTimings: audioSeg.wordTimings,
     qaNotes: [],
   };
+  scene.sfxCues = deriveModuleSfxCues(scene);
+  return scene;
 }
 
 export async function choreographMotionScenes(
@@ -394,7 +339,6 @@ Return ONLY valid JSON:
           : 'Which part surprised you most?',
         subNote: isId ? 'TULIS DI KOMENTAR ↓' : 'DROP YOUR TAKE BELOW ↓',
       };
-      lastScene.sfxCues = defaultSfxForModule('cta_action_outro');
     } else {
       const d = lastScene.moduleData;
       d.ctaStyle = plan.ctaMode;
@@ -412,6 +356,11 @@ Return ONLY valid JSON:
       if (!d.subNote) d.subNote = isId ? 'TULIS DI KOMENTAR ↓' : 'DROP YOUR TAKE BELOW ↓';
     }
   }
+
+  // Re-derive frame-exact SFX cues for ALL scenes after module overrides & CTA enforcement!
+  scenes.forEach((sc) => {
+    sc.sfxCues = deriveModuleSfxCues(sc);
+  });
 
   return { scenes, modelUsed };
 }
@@ -506,12 +455,10 @@ Return ONLY valid JSON for the single remodeled scene:
     camera: normalizeCamera(result.camera, sceneIndex + 1),
     transitionIn:
       rawTrans && VALID_TRANSITIONS.includes(rawTrans) ? rawTrans : target.transitionIn,
-    sfxCues:
-      Array.isArray(result.sfxCues) && result.sfxCues.length > 0
-        ? result.sfxCues.slice(0, 5)
-        : defaultSfxForModule(nextModule),
+    sfxCues: [],
     qaNotes: ['Remodeled by AI Director'],
   };
+  updatedScene.sfxCues = deriveModuleSfxCues(updatedScene);
 
   return { updatedScene, modelUsed };
 }

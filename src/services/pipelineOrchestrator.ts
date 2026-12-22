@@ -1,4 +1,5 @@
 import { renderContactSheet } from '../engine/masterRenderer';
+import { deriveModuleSfxCues } from '../engine/sfxChoreographer';
 import type {
   AssetCache,
   CtaPlatformMode,
@@ -200,7 +201,13 @@ export async function runAutoPilotPipeline(
     finalScenes = vision.scenes;
   }
 
-  // Final deterministic 48kHz stereo audio mix (SINGLE unbroken VO + synced procedural SFX, ZERO BGM)
+  // Refresh deterministic frame-exact SFX cues after all 3 QA layers finalized moduleType & moduleData!
+  finalScenes = finalScenes.map((sc) => ({
+    ...sc,
+    sfxCues: deriveModuleSfxCues(sc),
+  }));
+
+  // Final deterministic 48kHz stereo audio mix (SINGLE unbroken VO + peak-aligned studio SFX, ZERO BGM)
   const audioBuffer = await renderFinalAudioMix(
     finalScenes,
     audioSynth.unifiedPcm24k,
@@ -274,18 +281,22 @@ export async function executeSceneRemodel(
 
   const nextScenes = project.scenes.map((s, i) => (i === sceneIndex ? updatedScene : s));
   const mech = runMechanicalQaValidator(nextScenes, project.artDirection);
+  const syncedScenes = mech.scenes.map((sc) => ({
+    ...sc,
+    sfxCues: deriveModuleSfxCues(sc),
+  }));
 
-  // Re-mix procedural SFX with cached unified TTS PCM so voice stays 100% identical!
+  // Re-mix peak-aligned studio SFX with cached unified TTS PCM so voice stays 100% identical!
   let nextAudio = project.audioBuffer;
   if (project.unifiedPcmCache && project.unifiedPcmCache.length > 0) {
     nextAudio = await renderFinalAudioMix(
-      mech.scenes,
+      syncedScenes,
       project.unifiedPcmCache,
       project.totalDurationSec
     );
-  } else if (project.segmentPcmCache && project.segmentPcmCache.length === mech.scenes.length) {
+  } else if (project.segmentPcmCache && project.segmentPcmCache.length === syncedScenes.length) {
     nextAudio = await renderFinalAudioMix(
-      mech.scenes,
+      syncedScenes,
       project.segmentPcmCache,
       project.totalDurationSec
     );
@@ -294,7 +305,7 @@ export async function executeSceneRemodel(
   const nextProject: ShortMakerProject = {
     ...project,
     artDirection: mech.artDirection,
-    scenes: mech.scenes,
+    scenes: syncedScenes,
     audioBuffer: nextAudio,
     modelLog: [...project.modelLog, `remodel#${sceneIndex + 1}:${modelUsed}`],
   };
