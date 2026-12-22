@@ -1,8 +1,7 @@
 (function () {
-  var tag = 'v1.7.0';
-  var primaryBase = 'https://cdn.jsdelivr.net/gh/rezamubarok/ShortMaker@' + tag + '/dist';
-  var fallbackBase = 'https://cdn.jsdelivr.net/gh/rezamubarok/ShortMaker@main/dist';
-  var bust = '?v=' + encodeURIComponent(tag);
+  var fallbackTag = 'v1.7.0';
+  var repo = 'rezamubarok/ShortMaker';
+  var fallbackBase = 'https://cdn.jsdelivr.net/gh/' + repo + '@latest/dist';
 
   function showErr(msg) {
     var sub = document.getElementById('sm-loader-sub');
@@ -13,7 +12,8 @@
     }
   }
 
-  function injectAssets(base, allowFallback) {
+  function injectAssets(base, tagLabel, allowFallback) {
+    var bust = '?v=' + encodeURIComponent(tagLabel);
     var link = document.createElement('link');
     link.rel = 'stylesheet';
     link.href = base + '/shortmaker.css' + bust;
@@ -24,13 +24,41 @@
     script.async = true;
     script.onerror = function () {
       if (allowFallback) {
-        injectAssets(fallbackBase, false);
+        injectAssets(fallbackBase, 'latest-' + Date.now(), false);
       } else {
         showErr('Gagal memuat ShortMaker dari CDN. Periksa koneksi internet lalu coba lagi.');
       }
     };
-    document.body.appendChild(script);
+    document.head.appendChild(script);
   }
 
-  injectAssets(primaryBase, true);
+  // Auto-resolve newest Git tag directly from GitHub API (zero jsDelivr @main mirror lag!)
+  var settled = false;
+  function launchWithTag(tag) {
+    if (settled) return;
+    settled = true;
+    var base = 'https://cdn.jsdelivr.net/gh/' + repo + '@' + tag + '/dist';
+    injectAssets(base, tag, true);
+  }
+
+  var timer = setTimeout(function () {
+    launchWithTag(fallbackTag);
+  }, 1500);
+
+  try {
+    fetch('https://api.github.com/repos/' + repo + '/tags?per_page=1', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (tags) {
+        clearTimeout(timer);
+        var liveTag = tags && tags[0] && tags[0].name ? String(tags[0].name) : fallbackTag;
+        launchWithTag(liveTag);
+      })
+      .catch(function () {
+        clearTimeout(timer);
+        launchWithTag(fallbackTag);
+      });
+  } catch (e) {
+    clearTimeout(timer);
+    launchWithTag(fallbackTag);
+  }
 })();

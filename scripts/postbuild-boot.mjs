@@ -17,10 +17,9 @@ if (!fs.existsSync(cssPath)) {
 }
 
 const bootCode = `(function () {
-  var tag = 'v${version}';
-  var primaryBase = 'https://cdn.jsdelivr.net/gh/rezamubarok/ShortMaker@' + tag + '/dist';
-  var fallbackBase = 'https://cdn.jsdelivr.net/gh/rezamubarok/ShortMaker@main/dist';
-  var bust = '?v=' + encodeURIComponent(tag);
+  var fallbackTag = 'v${version}';
+  var repo = 'rezamubarok/ShortMaker';
+  var fallbackBase = 'https://cdn.jsdelivr.net/gh/' + repo + '@latest/dist';
 
   function showErr(msg) {
     var sub = document.getElementById('sm-loader-sub');
@@ -31,7 +30,8 @@ const bootCode = `(function () {
     }
   }
 
-  function injectAssets(base, allowFallback) {
+  function injectAssets(base, tagLabel, allowFallback) {
+    var bust = '?v=' + encodeURIComponent(tagLabel);
     var link = document.createElement('link');
     link.rel = 'stylesheet';
     link.href = base + '/shortmaker.css' + bust;
@@ -42,15 +42,43 @@ const bootCode = `(function () {
     script.async = true;
     script.onerror = function () {
       if (allowFallback) {
-        injectAssets(fallbackBase, false);
+        injectAssets(fallbackBase, 'latest-' + Date.now(), false);
       } else {
         showErr('Gagal memuat ShortMaker dari CDN. Periksa koneksi internet lalu coba lagi.');
       }
     };
-    document.body.appendChild(script);
+    document.head.appendChild(script);
   }
 
-  injectAssets(primaryBase, true);
+  // Auto-resolve newest Git tag directly from GitHub API (zero jsDelivr @main mirror lag!)
+  var settled = false;
+  function launchWithTag(tag) {
+    if (settled) return;
+    settled = true;
+    var base = 'https://cdn.jsdelivr.net/gh/' + repo + '@' + tag + '/dist';
+    injectAssets(base, tag, true);
+  }
+
+  var timer = setTimeout(function () {
+    launchWithTag(fallbackTag);
+  }, 1500);
+
+  try {
+    fetch('https://api.github.com/repos/' + repo + '/tags?per_page=1', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (tags) {
+        clearTimeout(timer);
+        var liveTag = tags && tags[0] && tags[0].name ? String(tags[0].name) : fallbackTag;
+        launchWithTag(liveTag);
+      })
+      .catch(function () {
+        clearTimeout(timer);
+        launchWithTag(fallbackTag);
+      });
+  } catch (e) {
+    clearTimeout(timer);
+    launchWithTag(fallbackTag);
+  }
 })();
 `;
 
@@ -58,5 +86,5 @@ fs.writeFileSync(bootPath, bootCode, 'utf8');
 const bundleKb = (fs.statSync(bundlePath).size / 1024).toFixed(1);
 const cssKb = (fs.statSync(cssPath).size / 1024).toFixed(1);
 console.log(
-  `[postbuild] Generated dist/boot.js -> @v${version} (bundle: ${bundleKb} kB, css: ${cssKb} kB)`
+  `[postbuild] Generated auto-resolving dist/boot.js (fallback @v${version}, bundle: ${bundleKb} kB, css: ${cssKb} kB)`
 );
