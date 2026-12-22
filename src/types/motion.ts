@@ -103,7 +103,7 @@ export type ModuleType =
   | 'character_vs_character'
   | 'character_with_prop'
   | 'crowd_silhouette_ratio'
-  // 8. Kinetic Typography & Hero Visuals (8)
+  // 8. Kinetic Typography & Hero Visuals (9)
   | 'kinetic_slam_headline'
   | 'word_wheel_morph'
   | 'stat_spotlight_ring'
@@ -111,7 +111,8 @@ export type ModuleType =
   | 'ai_svg_hero_stage'
   | 'editorial_cutout_stage'
   | 'illustrated_story_stage'
-  | 'split_visual_data';
+  | 'split_visual_data'
+  | 'cta_action_outro';
 
 export interface ArtDirectionSpec {
   styleFamily: StyleFamilyId;

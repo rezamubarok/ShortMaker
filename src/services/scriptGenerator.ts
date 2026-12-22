@@ -61,6 +61,8 @@ REQUIREMENTS:
 - Language: ${language === 'id' ? 'Indonesian (ID)' : 'English (US)'}
 - Target Duration: ${preset.rangeLabel} (${preset.minSec}-${preset.maxSec} seconds)
 - Segment count: strictly between ${preset.minScenes} and ${preset.maxScenes} segments
+- MANDATORY FINAL CTA SEGMENT (CRITICAL!): The VERY LAST segment MUST ALWAYS have "beatRole": "cta" with a punchy, topic-tied viral Call-To-Action that drives saves, follows, and comments!
+  * ${language === 'id' ? 'Contoh CTA ID natural (jangan kaku): "Save video ini biar nggak lupa pas lagi butuh, lalu follow buat bongkar fakta lainnya!" atau "Menurut kamu ini relate banget nggak? Tulis di komentar dan follow sekarang!"' : 'Example viral EN CTA: "Save this before you forget, drop your take in the comments, and hit follow for the next breakdown!"'}
 - Total spoken word count across all segments: strictly between ${minWords} and ${maxWords} words
 - Available Gemini TTS voices (pick the BEST match for the topic & tone): ${APP_CONFIG.tts.voices.join(', ')}
   * Kore / Aoede / Zephyr: crisp, modern, clear narrator
@@ -105,6 +107,21 @@ Return ONLY valid JSON matching this schema:
     ? result.ttsVoiceName
     : 'Kore';
 
+  const rawSegments = result.segments.slice(0, preset.maxScenes);
+  const segments = rawSegments.map((seg, idx) => ({
+    index: idx,
+    beatRole:
+      idx === rawSegments.length - 1
+        ? ('cta' as const)
+        : seg.beatRole || (idx === 0 ? 'hook' : 'proof'),
+    narration: String(seg.narration || '').replace(/\s+/g, ' ').trim(),
+    visualIntent: String(seg.visualIntent || '').trim(),
+    keyFactOrNumber: seg.keyFactOrNumber ? String(seg.keyFactOrNumber).trim() : undefined,
+    emphasisWords: Array.isArray(seg.emphasisWords)
+      ? seg.emphasisWords.map((w) => String(w).trim()).filter(Boolean)
+      : [],
+  }));
+
   const plan: ScriptPlan = {
     topic,
     language,
@@ -118,16 +135,7 @@ Return ONLY valid JSON matching this schema:
         ? 'Bicara lugas, antusias, artikulasi jelas, ritme kreator video pendek modern.'
         : 'Speak clearly, engagingly, and with crisp modern short-form documentary pacing.'),
     speakingRateHint: Math.max(0.95, Math.min(1.15, Number(result.speakingRateHint) || 1.03)),
-    segments: result.segments.slice(0, preset.maxScenes).map((seg, idx) => ({
-      index: idx,
-      beatRole: seg.beatRole || (idx === 0 ? 'hook' : 'proof'),
-      narration: String(seg.narration || '').replace(/\s+/g, ' ').trim(),
-      visualIntent: String(seg.visualIntent || '').trim(),
-      keyFactOrNumber: seg.keyFactOrNumber ? String(seg.keyFactOrNumber).trim() : undefined,
-      emphasisWords: Array.isArray(seg.emphasisWords)
-        ? seg.emphasisWords.map((w) => String(w).trim()).filter(Boolean)
-        : [],
-    })),
+    segments,
   };
 
   return { plan, modelUsed };

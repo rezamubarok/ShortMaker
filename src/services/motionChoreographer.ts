@@ -103,6 +103,13 @@ function defaultSfxForModule(moduleType: ModuleType): SfxCue[] {
       { offsetRatio: 0.54, type: 'pop', gain: 0.3 },
     ];
   }
+  if (moduleType === 'cta_action_outro') {
+    return [
+      { offsetRatio: 0.12, type: 'pop', gain: 0.3 },
+      { offsetRatio: 0.44, type: 'type_click', gain: 0.36 },
+      { offsetRatio: 0.46, type: 'chime', gain: 0.34 },
+    ];
+  }
   return [
     { offsetRatio: 0.14, type: 'pop', gain: 0.3 },
     { offsetRatio: 0.56, type: 'chime', gain: 0.22 },
@@ -235,25 +242,33 @@ VIDEO CONTEXT:
 AUDIO-LOCKED SEGMENTS:
 ${JSON.stringify(segmentsSummary, null, 2)}
 
-COMPLETE 44-MODULE MOTION GRAPHICS LIBRARY (pick the most vivid visual metaphor for each beat!):
+COMPLETE 45-MODULE MOTION GRAPHICS LIBRARY (pick the most vivid visual metaphor for each beat!):
 ${catalogPrompt}
 
-STRICT VISUAL RELEVANCE, LANGUAGE LOCK & ANTI-PPT RULES:
+STRICT VISUAL RELEVANCE, MANDATORY CTA, LANGUAGE LOCK & ANTI-PPT RULES:
 1. LITERAL 1-TO-1 RELEVANCE (HIGHEST PRIORITY!): A viewer watching on mute MUST immediately understand what the narrator is talking about from the visual alone!
    - NEVER use vague/abstract visuals ("glowing nebula", "futuristic energy", "abstract tech lines").
    - EVERY scene's moduleType, moduleData, headline, AND cutoutPrompt MUST LITERALLY depict the exact concrete subject, object, person/action, or numbers spoken in THAT scene's narration!
    - Example: If narration mentions "kopi hanya menunda rasa lelah", the cutoutPrompt MUST show a steaming coffee cup trying to prop up a heavy sleepy eyelid or drained battery — NOT a generic brain!
    - Example: If narration compares two numbers or items, use "versus_slam", "bar_race", or "split_visual_data" with THOSE EXACT numbers & labels from the narration!
-2. 100% LANGUAGE LOCK: The video language is ${plan.language === 'id' ? 'INDONESIAN (ID)' : 'ENGLISH (US)'}.
-   - ${plan.language === 'id' ? 'ALL on-screen text (headline, sublabel, badgeText, pointerText, statLabel, caption, chart labels, checklist items, quote) MUST be crisp natural INDONESIAN! ZERO stray English filler labels like "WATCH THIS", "VISUAL STORY", "KEY IMPACT", "WINNER", "FEATURED".' : 'ALL on-screen text MUST be crisp native US English.'}
-3. RICH AI VISUAL STORYTELLING (60–80% of scenes / 4–6 scenes total!):
+2. MANDATORY FINAL CTA SCENE (CRITICAL!):
+   - The VERY LAST scene (beatRole: "cta") MUST ALWAYS use moduleType: "cta_action_outro"!
+   - Fill its moduleData with punchy, topic-tied localized CTA copy:
+     * ctaButtonText: ${plan.language === 'id' ? '"FOLLOW SEKARANG" or "SIMPAN VIDEO INI"' : '"FOLLOW NOW" or "SAVE THIS VIDEO"'}
+     * ctaClickedText: ${plan.language === 'id' ? '"✓ TERIMA KASIH!"' : '"✓ YOU ARE IN!"'}
+     * actionPills: ${plan.language === 'id' ? '["♥ LIKE", "★ SIMPAN", "↗ SHARE"]' : '["♥ LIKE", "★ SAVE", "↗ SHARE"]'}
+     * commentPrompt: A specific engaging question about "${plan.title}" to spark comments!
+     * subNote: ${plan.language === 'id' ? '"TULIS DI KOMENTAR ↓"' : '"DROP YOUR TAKE BELOW ↓"'}
+3. 100% LANGUAGE LOCK: The video language is ${plan.language === 'id' ? 'INDONESIAN (ID)' : 'ENGLISH (US)'}.
+   - ${plan.language === 'id' ? 'ALL on-screen text (headline, sublabel, badgeText, pointerText, statLabel, caption, chart labels, checklist items, CTA text) MUST be crisp natural INDONESIAN! ZERO stray English filler labels.' : 'ALL on-screen text MUST be crisp native US English.'}
+4. RICH AI VISUAL STORYTELLING (60–80% of scenes / 4–6 scenes total!):
    - Scene #0 (HOOK) MUST use "illustrated_story_stage" or "editorial_cutout_stage" with a literal, scroll-stopping concrete illustration of the hook's exact subject!
    - Alternate "illustrated_story_stage", "split_visual_data", and "editorial_cutout_stage" with exact data/comparison/editorial modules (bar_race, line_trend, candlestick_chart, versus_slam, newspaper_highlighter, anatomy_spotlight, isometric_stack, flowchart_network, big_counter, timeline_vertical).
-4. ZERO consecutive identical moduleType.
-5. SHORT CRISP LABELS: Keep "headline" ultra-punchy (2–4 words max, NO trailing period!) directly echoing the key phrase of that sentence.
-6. Whenever you include "cutoutPrompt", write a HYPER-LITERAL ENGLISH visual description specifying: (a) EXACT subject/object/person, (b) EXACT action/pose/state, (c) EXACT props/environment matching that sentence (ZERO text/words inside the generated image!).
-7. Vary "transitionIn" from: ${VALID_TRANSITIONS.join(', ')}.
-8. Vary camera zooms/pans gently (zoomStart/End between 0.98 and 1.09).
+5. ZERO consecutive identical moduleType.
+6. SHORT CRISP LABELS: Keep "headline" ultra-punchy (2–4 words max, NO trailing period!) directly echoing the key phrase of that sentence.
+7. Whenever you include "cutoutPrompt", write a HYPER-LITERAL ENGLISH visual description specifying: (a) EXACT subject/object/person, (b) EXACT action/pose/state, (c) EXACT props/environment matching that sentence (ZERO text/words inside the generated image!).
+8. Vary "transitionIn" from: ${VALID_TRANSITIONS.join(', ')}.
+9. Vary camera zooms/pans gently (zoomStart/End between 0.98 and 1.09).
 
 Return ONLY valid JSON:
 {
@@ -338,6 +353,41 @@ Return ONLY valid JSON:
           scenes[i].visualImageMode = 'editorial_backdrop';
         }
       }
+    }
+  }
+
+  // Hard guarantee: the FINAL scene is ALWAYS a punchy animated CTA Outro!
+  const lastScene = scenes[scenes.length - 1];
+  if (lastScene) {
+    lastScene.beatRole = 'cta';
+    if (lastScene.moduleType !== 'cta_action_outro') {
+      lastScene.moduleType = 'cta_action_outro';
+      lastScene.headline = isId ? 'Simpan & Follow Sekarang' : 'Save & Follow Now';
+      lastScene.sublabel = isId ? 'JANGAN LEWATKAN' : 'DON’T MISS OUT';
+      lastScene.highlightWord = isId ? 'Follow' : 'Follow';
+      lastScene.moduleData = {
+        ctaButtonText: isId ? 'FOLLOW SEKARANG' : 'FOLLOW NOW',
+        ctaClickedText: isId ? '✓ TERIMA KASIH!' : '✓ YOU’RE IN!',
+        actionPills: isId
+          ? ['♥ LIKE', '★ SIMPAN', '↗ SHARE']
+          : ['♥ LIKE', '★ SAVE', '↗ SHARE'],
+        commentPrompt: isId
+          ? 'Menurut kamu paling relate yang mana?'
+          : 'Which part surprised you most?',
+        subNote: isId ? 'TULIS DI KOMENTAR ↓' : 'DROP YOUR TAKE BELOW ↓',
+      };
+      lastScene.sfxCues = defaultSfxForModule('cta_action_outro');
+    } else {
+      // Ensure localized CTA defaults if AI left any field empty
+      const d = lastScene.moduleData;
+      if (!d.ctaButtonText) d.ctaButtonText = isId ? 'FOLLOW SEKARANG' : 'FOLLOW NOW';
+      if (!d.ctaClickedText) d.ctaClickedText = isId ? '✓ TERIMA KASIH!' : '✓ YOU’RE IN!';
+      if (!Array.isArray(d.actionPills) || d.actionPills.length === 0) {
+        d.actionPills = isId
+          ? ['♥ LIKE', '★ SIMPAN', '↗ SHARE']
+          : ['♥ LIKE', '★ SAVE', '↗ SHARE'];
+      }
+      if (!d.subNote) d.subNote = isId ? 'TULIS DI KOMENTAR ↓' : 'DROP YOUR TAKE BELOW ↓';
     }
   }
 

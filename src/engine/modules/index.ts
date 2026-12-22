@@ -44,6 +44,7 @@ import {
 import {
   renderAiSvgHeroStage,
   renderChecklistStamp,
+  renderCtaActionOutro,
   renderEditorialCutoutStage,
   renderIllustratedStoryStage,
   renderKineticSlamHeadline,
@@ -112,7 +113,7 @@ export const MODULE_RENDERERS: Record<ModuleType, ModuleRendererFn> = {
   character_with_prop: renderCharacterWithProp,
   crowd_silhouette_ratio: renderCrowdSilhouetteRatio,
 
-  // 8. Kinetic Typography & Hero Visuals (8)
+  // 8. Kinetic Typography & Hero Visuals (9)
   kinetic_slam_headline: renderKineticSlamHeadline,
   word_wheel_morph: renderWordWheelMorph,
   stat_spotlight_ring: renderStatSpotlightRing,
@@ -121,4 +122,5 @@ export const MODULE_RENDERERS: Record<ModuleType, ModuleRendererFn> = {
   editorial_cutout_stage: renderEditorialCutoutStage,
   illustrated_story_stage: renderIllustratedStoryStage,
   split_visual_data: renderSplitVisualData,
+  cta_action_outro: renderCtaActionOutro,
 };

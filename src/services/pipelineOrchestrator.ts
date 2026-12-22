@@ -23,7 +23,7 @@ export function createInitialPipelineStages(): PipelineStageState[] {
     { id: 'script', label: '1. Scriptwriter & Tone (ID/EN)', status: 'pending' },
     { id: 'art_direction', label: '2. Art Director & Anti-Repetition', status: 'pending' },
     { id: 'audio_sync', label: '3. Audio-First TTS & Word Sync', status: 'pending' },
-    { id: 'choreography', label: '4. Motion Choreographer (44 Modul)', status: 'pending' },
+    { id: 'choreography', label: '4. Motion Choreographer (45 Modul + CTA)', status: 'pending' },
     { id: 'cutouts', label: '5. Generate Ilustrasi Visual AI & SFX Mix', status: 'pending' },
     { id: 'qa_critic', label: '6. 3-Layer Auto-QA & Vision Critic', status: 'pending' },
   ];

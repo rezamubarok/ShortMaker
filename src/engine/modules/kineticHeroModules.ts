@@ -701,3 +701,221 @@ export const renderSplitVisualData: ModuleRendererFn = ({
   ctx.fill();
   ctx.restore();
 };
+
+/**
+ * Flagship Module #45: High-Converting Animated Social CTA Outro!
+ * Features a glowing pulsing CTA button, an animated pointer cursor that glides in and
+ * clicks the button with a shockwave ripple + confetti spark burst, 3 social action pills
+ * (Like / Save / Share), and a comment debate prompt bar.
+ */
+export const renderCtaActionOutro: ModuleRendererFn = ({
+  ctx,
+  scene,
+  art,
+  progress,
+  timeSec,
+  box,
+}) => {
+  const ctaButtonText = String(scene.moduleData.ctaButtonText || 'FOLLOW SEKARANG');
+  const ctaClickedText = String(scene.moduleData.ctaClickedText || '✓ TERIMA KASIH!');
+  const actionPills = safeArray<string>(scene.moduleData.actionPills, [
+    '♥ LIKE',
+    '★ SIMPAN',
+    '↗ SHARE',
+  ]).slice(0, 3);
+  const commentPrompt = String(scene.moduleData.commentPrompt || '');
+  const subNote = String(scene.moduleData.subNote || '');
+
+  const cx = box.x + box.w / 2;
+  const btnY = box.y + box.h * 0.34;
+  const btnW = Math.min(680, box.w - 72);
+  const btnH = 132;
+
+  const clickTime = 0.44;
+  const isClicked = progress >= clickTime;
+  const postClick = clamp((progress - clickTime) / 0.35, 0, 1);
+
+  drawStageAura(
+    ctx,
+    cx,
+    btnY,
+    430,
+    isClicked ? art.palette.success : art.palette.primary,
+    0.32
+  );
+
+  // Pulsing concentric radar invitation rings around CTA button
+  for (let r = 0; r < 2; r++) {
+    const wave = (timeSec * 0.9 + r * 0.5) % 1;
+    ctx.save();
+    ctx.strokeStyle = hexToRgba(
+      isClicked ? art.palette.success : art.palette.accent,
+      (1 - wave) * 0.5
+    );
+    ctx.lineWidth = 4;
+    drawRoundedRect(
+      ctx,
+      cx - btnW / 2 - wave * 58,
+      btnY - btnH / 2 - wave * 42,
+      btnW + wave * 116,
+      btnH + wave * 84,
+      38 + wave * 18
+    );
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Shockwave burst & spark particles right on click!
+  if (isClicked && postClick < 0.95) {
+    const burst = easeOutExpo(postClick);
+    ctx.save();
+    ctx.strokeStyle = hexToRgba(art.palette.accent, 1 - burst);
+    ctx.lineWidth = 8 * (1 - burst);
+    ctx.beginPath();
+    ctx.arc(cx + btnW * 0.16, btnY + 8, 30 + burst * 180, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 12 deterministic celebratory confetti/sparks radiating outward
+    for (let i = 0; i < 12; i++) {
+      const ang = (i / 12) * Math.PI * 2 + 0.2;
+      const dist = 50 + burst * (150 + (i % 3) * 45);
+      const sx = cx + btnW * 0.16 + Math.cos(ang) * dist;
+      const sy = btnY + Math.sin(ang) * dist * 0.72;
+      ctx.fillStyle =
+        i % 3 === 0 ? art.palette.accent : i % 3 === 1 ? art.palette.success : art.palette.primary;
+      ctx.globalAlpha = clamp(1 - burst * 1.05, 0, 1);
+      ctx.beginPath();
+      ctx.arc(sx, sy, 8 * (1 - burst * 0.5), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // Main Hero CTA Button with elastic click press bounce
+  const entryP = springPop(clamp(progress / 0.28, 0, 1));
+  const clickDip =
+    progress >= clickTime - 0.04 && progress < clickTime + 0.08
+      ? 0.92
+      : isClicked
+        ? 1 + 0.05 * Math.sin(postClick * Math.PI)
+        : 1 + Math.sin(timeSec * 4.5) * 0.02;
+
+  ctx.save();
+  ctx.translate(cx, btnY);
+  ctx.scale(entryP * clickDip, entryP * clickDip);
+
+  const btnBg = isClicked ? art.palette.success : art.palette.accent;
+  const btnFg = isClicked ? '#FFFFFF' : '#0F172A';
+  ctx.shadowColor = hexToRgba(btnBg, 0.55);
+  ctx.shadowBlur = 34;
+  ctx.shadowOffsetY = 12;
+  drawRoundedRect(ctx, -btnW / 2, -btnH / 2, btnW, btnH, 32);
+  ctx.fillStyle = btnBg;
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // Glossy specular shine sweeping across CTA button
+  const shineX = lerp(-btnW * 0.7, btnW * 0.7, (timeSec * 0.65) % 1);
+  ctx.save();
+  drawRoundedRect(ctx, -btnW / 2, -btnH / 2, btnW, btnH, 32);
+  ctx.clip();
+  const sg = ctx.createLinearGradient(shineX - 60, -btnH / 2, shineX + 60, btnH / 2);
+  sg.addColorStop(0, 'rgba(255,255,255,0)');
+  sg.addColorStop(0.5, 'rgba(255,255,255,0.38)');
+  sg.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = sg;
+  ctx.fillRect(-btnW / 2, -btnH / 2, btnW, btnH);
+  ctx.restore();
+
+  const activeLabel = (isClicked ? ctaClickedText : ctaButtonText).toUpperCase();
+  const btnFontSz = fitFontSize(ctx, activeLabel, 'Outfit', 900, btnW - 72, 52, 30);
+  ctx.font = fontSpec(900, btnFontSz, 'Outfit');
+  ctx.fillStyle = btnFg;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(activeLabel, 0, 3);
+  ctx.restore();
+
+  // Animated sleek vector pointer cursor gliding in to click the CTA button!
+  const cursorApproach = easeOutCubic(clamp((progress - 0.14) / (clickTime - 0.14), 0, 1));
+  const curX = lerp(cx + btnW * 0.45, cx + btnW * 0.18, cursorApproach);
+  const curY = lerp(btnY + 210, btnY + 26, cursorApproach);
+  const cursorPress =
+    progress >= clickTime - 0.03 && progress <= clickTime + 0.09 ? 0.84 : 1.0;
+
+  ctx.save();
+  ctx.translate(curX, curY);
+  ctx.scale(cursorPress * clamp(progress / 0.18, 0, 1), cursorPress * clamp(progress / 0.18, 0, 1));
+  ctx.shadowColor = 'rgba(0,0,0,0.48)';
+  ctx.shadowBlur = 18;
+  ctx.shadowOffsetY = 8;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(0, 62);
+  ctx.lineTo(17, 47);
+  ctx.lineTo(31, 70);
+  ctx.lineTo(42, 63);
+  ctx.lineTo(28, 41);
+  ctx.lineTo(49, 41);
+  ctx.closePath();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fill();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#0F172A';
+  ctx.stroke();
+  ctx.restore();
+
+  // 3 Animated Social Action Pills row (Like / Save / Share)
+  const pillsY = btnY + btnH / 2 + 78;
+  const pillGap = 18;
+  const pillW = Math.min(276, (box.w - 36 - pillGap * (actionPills.length - 1)) / actionPills.length);
+  const pillsTotalW = pillW * actionPills.length + pillGap * (actionPills.length - 1);
+  const pillsStartX = cx - pillsTotalW / 2;
+
+  actionPills.forEach((pill, idx) => {
+    const pp = springPop(stagger(progress, idx + 1, 0.1, 0.28));
+    const px = pillsStartX + idx * (pillW + pillGap);
+    const col =
+      idx === 0 ? art.palette.danger : idx === 1 ? art.palette.accent : art.palette.secondary;
+
+    ctx.save();
+    ctx.translate(px + pillW / 2, pillsY + 38);
+    ctx.scale(pp, pp);
+    drawGlassPanel(ctx, -pillW / 2, -38, pillW, 76, art, { accent: col, radius: 22 });
+    ctx.fillStyle = art.palette.textPrimary;
+    ctx.font = fontSpec(800, 27, 'Outfit');
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(truncateWithEllipsis(ctx, String(pill).toUpperCase(), pillW - 24), 0, 2);
+    ctx.restore();
+  });
+
+  // Optional Comment Debate Prompt Card underneath
+  if (commentPrompt) {
+    const cp = springPop(clamp((progress - 0.34) / 0.28, 0, 1));
+    const cardY = pillsY + 112;
+    const cardW = box.w - 48;
+    const cardH = 108;
+
+    ctx.save();
+    ctx.translate(cx, cardY + cardH / 2);
+    ctx.scale(0.92 + 0.08 * cp, 0.92 + 0.08 * cp);
+    drawGlassPanel(ctx, -cardW / 2, -cardH / 2, cardW, cardH, art, {
+      accent: art.palette.primary,
+      radius: 24,
+    });
+    ctx.fillStyle = art.palette.primary;
+    ctx.font = fontSpec(800, 22, art.fonts.mono);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(
+      truncateWithEllipsis(ctx, (subNote || 'KOMENTAR DI BAWAH ↓').toUpperCase(), cardW - 60),
+      0,
+      -20
+    );
+    ctx.fillStyle = art.palette.textPrimary;
+    ctx.font = fontSpec(700, 30, art.fonts.body);
+    ctx.fillText(truncateWithEllipsis(ctx, commentPrompt, cardW - 56), 0, 20);
+    ctx.restore();
+  }
+};

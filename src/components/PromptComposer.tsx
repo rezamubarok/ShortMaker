@@ -44,7 +44,7 @@ export const PromptComposer: React.FC<PromptComposerProps> = ({
       <div className="mb-8 text-center">
         <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-sky-500/30 bg-sky-500/10 px-3.5 py-1 text-xs font-semibold text-sky-300">
           <Sparkles className="h-3.5 w-3.5" />
-          <span>44 Modul Motion Grafik + Ilustrasi Visual AI · 3-Layer Vision QA</span>
+          <span>45 Modul Motion Grafik + Ilustrasi AI + Auto CTA · Vision QA</span>
         </div>
         <h2 className="text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
           Ubah 1 Topik Jadi Video Motion Grafik{' '}

@@ -332,6 +332,13 @@ export const MODULE_CATALOG: ModuleMeta[] = [
     bestFor: 'Bespoke AI scene illustration on top paired with live animated metric counter & glowing progress/comparison bar underneath',
     payloadHint: '{ metricValue, metricLabel, barPct: 10..100, barCaption?, status?: "good"|"warn"|"bad" } + scene.cutoutPrompt (visualImageMode: "hero_illustration")',
   },
+  {
+    type: 'cta_action_outro',
+    label: 'Animated CTA Outro',
+    category: 'kinetic_hero',
+    bestFor: 'MANDATORY final beat high-converting social CTA with animated cursor tap, ripple shockwave, particle burst, Like/Save/Follow pills, and comment prompt',
+    payloadHint: '{ ctaButtonText, ctaClickedText?, actionPills: [str, str, str], commentPrompt?, subNote? }',
+  },
 ];
 
 export const MODULE_MAP: Record<ModuleType, ModuleMeta> = MODULE_CATALOG.reduce(

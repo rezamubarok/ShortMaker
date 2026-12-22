@@ -56,9 +56,9 @@ function createMockCanvas2d(): CanvasRenderingContext2D {
   return mock as unknown as CanvasRenderingContext2D;
 }
 
-describe('44 Motion Modules, 8 Backgrounds, 12 Transitions smoke-render suite', () => {
-  it('registers all 44 module types from MODULE_CATALOG with zero missing renderers', () => {
-    expect(ALL_MODULE_TYPES.length).toBe(44);
+describe('45 Motion Modules, 8 Backgrounds, 12 Transitions smoke-render suite', () => {
+  it('registers all 45 module types from MODULE_CATALOG with zero missing renderers', () => {
+    expect(ALL_MODULE_TYPES.length).toBe(45);
     for (const mod of ALL_MODULE_TYPES) {
       expect(typeof MODULE_RENDERERS[mod]).toBe('function');
     }
@@ -98,7 +98,7 @@ describe('44 Motion Modules, 8 Backgrounds, 12 Transitions smoke-render suite', 
     }
   });
 
-  it('renders EVERY single one of the 44 motion modules end-to-end via masterRenderer at t=0, 0.5, 1.0', () => {
+  it('renders EVERY single one of the 45 motion modules end-to-end via masterRenderer at t=0, 0.5, 1.0', () => {
     const ctx = createMockCanvas2d();
     const art = STYLE_FAMILY_LIST[1];
     const assets = { images: new Map<string, HTMLImageElement>() };
