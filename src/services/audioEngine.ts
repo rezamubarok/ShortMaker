@@ -745,15 +745,15 @@ function scheduleProceduralSfx(
 }
 
 const STUDIO_SFX_LEVELS: Record<SfxType, number> = {
-  whoosh: 0.78,
-  impact: 0.82,
-  pop: 0.78,
-  type_click: 0.88,
-  tick: 0.68,
-  chime: 0.76,
-  shutter: 0.78,
-  marker: 0.78,
-  riser: 0.72,
+  whoosh: 1.35,
+  impact: 1.45,
+  pop: 1.45,
+  type_click: 1.55,
+  tick: 1.25,
+  chime: 1.35,
+  shutter: 1.4,
+  marker: 1.35,
+  riser: 1.25,
 };
 
 function scheduleStudioOrFallbackSfx(
@@ -780,7 +780,7 @@ function scheduleStudioOrFallbackSfx(
     src.playbackRate.setValueAtTime(rateJitter, t);
 
     const gNode = ctx.createGain();
-    const level = Math.max(0.25, Math.min(1.0, (STUDIO_SFX_LEVELS[type] ?? 0.75) * gainScale));
+    const level = Math.max(0.55, Math.min(2.0, (STUDIO_SFX_LEVELS[type] ?? 1.35) * gainScale));
     gNode.gain.setValueAtTime(level, t);
 
     src.connect(gNode).connect(dest);
@@ -788,8 +788,8 @@ function scheduleStudioOrFallbackSfx(
     return;
   }
 
-  // Fallback procedural SFX (boosted clearly above old quiet levels)
-  scheduleProceduralSfx(ctx, dest, t, type, Math.min(0.85, 0.65 * gainScale));
+  // Fallback procedural SFX (boosted loudly if sample decode unavailable)
+  scheduleProceduralSfx(ctx, dest, t, type, Math.min(0.95, 0.85 * gainScale));
 }
 
 /**
@@ -815,16 +815,16 @@ export async function renderFinalAudioMix(
   // Preload all 10 studio CC0 MP3 samples (67 KB total, cached after first load)
   const studioBuffers = await loadStudioSfxBuffers(ctx);
 
-  // Final master peak safety limiter only (prevents clipping without squashing SFX under voice!)
+  // Final master peak safety limiter (prevents clipping while letting punchy SFX shine!)
   const masterLimiter = ctx.createDynamicsCompressor();
-  masterLimiter.threshold.setValueAtTime(-1.8, 0);
-  masterLimiter.knee.setValueAtTime(3, 0);
-  masterLimiter.ratio.setValueAtTime(12, 0);
-  masterLimiter.attack.setValueAtTime(0.002, 0);
-  masterLimiter.release.setValueAtTime(0.08, 0);
+  masterLimiter.threshold.setValueAtTime(-1.0, 0);
+  masterLimiter.knee.setValueAtTime(2, 0);
+  masterLimiter.ratio.setValueAtTime(16, 0);
+  masterLimiter.attack.setValueAtTime(0.001, 0);
+  masterLimiter.release.setValueAtTime(0.06, 0);
   masterLimiter.connect(ctx.destination);
 
-  // Dedicated Voiceover Chain (compressed independently so SFX stay crisp & punchy!)
+  // Dedicated Voiceover Chain (balanced cleanly at 0.80 so SFX transients cut right through!)
   const voiceCompressor = ctx.createDynamicsCompressor();
   voiceCompressor.threshold.setValueAtTime(-16, 0);
   voiceCompressor.knee.setValueAtTime(14, 0);
@@ -833,7 +833,7 @@ export async function renderFinalAudioMix(
   voiceCompressor.release.setValueAtTime(0.14, 0);
 
   const voiceGain = ctx.createGain();
-  voiceGain.gain.setValueAtTime(0.95, 0);
+  voiceGain.gain.setValueAtTime(0.8, 0);
 
   const voiceHighpass = ctx.createBiquadFilter();
   voiceHighpass.type = 'highpass';
@@ -874,10 +874,15 @@ export async function renderFinalAudioMix(
     });
   }
 
-  // 2. Parallel Studio SFX Bus routed directly into masterLimiter (NEVER squashed by voice!)
+  // 2. Parallel Studio SFX Bus with dedicated presence EQ + punch gain (clearly audible over VO!)
+  const sfxPresence = ctx.createBiquadFilter();
+  sfxPresence.type = 'highshelf';
+  sfxPresence.frequency.setValueAtTime(2200, 0);
+  sfxPresence.gain.setValueAtTime(3.5, 0);
+
   const sfxBus = ctx.createGain();
-  sfxBus.gain.setValueAtTime(0.96, 0);
-  sfxBus.connect(masterLimiter);
+  sfxBus.gain.setValueAtTime(1.55, 0);
+  sfxBus.connect(sfxPresence).connect(masterLimiter);
 
   scenes.forEach((scene, idx) => {
     // Crisp transition SFX at EVERY scene cut

@@ -1,6 +1,6 @@
 {
   "name": "shortmaker",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "private": true,
   "type": "module",
   "description": "ShortMaker — AI Motion Graphics Shorts Studio (9:16 TikTok/Shorts/Reels, Gemini Canvas + GitHub CDN + WebCodecs H.264)",
