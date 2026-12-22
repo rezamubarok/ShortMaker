@@ -8,7 +8,7 @@ import {
   stagger,
 } from '../mathAndSpring';
 import { drawVectorIcon } from '../svgVectorRenderer';
-import { fontSpec, truncateWithEllipsis } from '../typographyEngine';
+import { drawAutoFitBoxText, fontSpec, truncateWithEllipsis } from '../typographyEngine';
 import {
   drawAccentGlowDot,
   drawGlassPanel,
@@ -82,11 +82,14 @@ export const renderFlowchartNetwork: ModuleRendererFn = ({ ctx, scene, art, prog
       drawGlassPanel(ctx, -nw / 2, -nh / 2, nw, nh, art, { accent: col, radius: 24 });
     }
 
-    ctx.fillStyle = n.accent ? '#0F172A' : art.palette.textPrimary;
-    ctx.font = fontSpec(800, 31, art.fonts.body);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(truncateWithEllipsis(ctx, String(n.label || ''), nw - 34), 0, 2);
+    drawAutoFitBoxText(ctx, String(n.label || ''), 0, 1, nw - 36, nh - 20, {
+      family: art.fonts.body,
+      weight: 800,
+      maxFontSize: 29,
+      minFontSize: 18,
+      maxLines: 2,
+      color: n.accent ? '#0F172A' : art.palette.textPrimary,
+    });
     ctx.restore();
   });
 };
@@ -140,11 +143,14 @@ export const renderCycleWheel: ModuleRendererFn = ({ ctx, scene, art, progress, 
     ctx.scale(p, p);
     drawGlassPanel(ctx, -118, -46, 236, 92, art, { accent: col, radius: 22 });
 
-    ctx.fillStyle = art.palette.textPrimary;
-    ctx.font = fontSpec(800, 27, art.fonts.body);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(truncateWithEllipsis(ctx, String(step), 206), 0, 1);
+    drawAutoFitBoxText(ctx, String(step), 0, 1, 210, 74, {
+      family: art.fonts.body,
+      weight: 800,
+      maxFontSize: 25,
+      minFontSize: 16,
+      maxLines: 2,
+      color: art.palette.textPrimary,
+    });
     ctx.restore();
   });
 
@@ -206,15 +212,22 @@ export const renderAnatomySpotlight: ModuleRendererFn = ({ ctx, scene, art, prog
     ctx.scale(p, p);
     drawGlassPanel(ctx, -148, -52, 296, 104, art, { accent: col, radius: 20 });
 
-    ctx.fillStyle = col;
-    ctx.font = fontSpec(800, 32, 'Outfit');
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(truncateWithEllipsis(ctx, String(c.value || 'ACTIVE'), 260), 0, -14);
-
-    ctx.fillStyle = art.palette.textPrimary;
-    ctx.font = fontSpec(700, 24, art.fonts.body);
-    ctx.fillText(truncateWithEllipsis(ctx, String(c.label || ''), 264), 0, 22);
+    drawAutoFitBoxText(ctx, String(c.value || 'ACTIVE'), 0, -16, 262, 38, {
+      family: 'Outfit',
+      weight: 800,
+      maxFontSize: 30,
+      minFontSize: 18,
+      maxLines: 1,
+      color: col,
+    });
+    drawAutoFitBoxText(ctx, String(c.label || ''), 0, 22, 266, 40, {
+      family: art.fonts.body,
+      weight: 700,
+      maxFontSize: 23,
+      minFontSize: 16,
+      maxLines: 2,
+      color: art.palette.textPrimary,
+    });
     ctx.restore();
   });
 };

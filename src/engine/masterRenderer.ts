@@ -46,43 +46,67 @@ function drawParallaxGhostBackdrop(
   ctx.restore();
 }
 
-function drawAtmosphericEditorialBackdrop(
+/**
+ * Renders a crisp, 100%-OPACITY (never faded!) cinematic AI visual illustration panel
+ * at the top of a data/chart/diagram scene so every AI visualization clearly illustrates
+ * the spoken audio right alongside the animated motion graphics below it!
+ */
+function drawTopIllustrationBanner(
   ctx: CanvasRenderingContext2D,
   scene: SceneSpec,
   art: ArtDirectionSpec,
   progress: number,
-  assets: AssetCache
-): void {
+  assets: AssetCache,
+  boxX: number,
+  boxY: number,
+  boxW: number,
+  bannerH: number
+): boolean {
   if (
     scene.moduleType === 'editorial_cutout_stage' ||
     scene.moduleType === 'illustrated_story_stage' ||
-    scene.moduleType === 'split_visual_data'
+    scene.moduleType === 'split_visual_data' ||
+    scene.moduleType === 'cta_action_outro'
   ) {
-    return;
+    return false;
   }
   const img = assets.images.get(scene.id);
-  if (!img || !img.complete || img.naturalWidth === 0) return;
+  if (!img || !img.complete || img.naturalWidth === 0) return false;
 
-  const W = STAGE_BOUNDS.width;
-  const H = 1460;
-  const scale = Math.max(W / img.naturalWidth, H / img.naturalHeight) * lerp(1.03, 1.12, progress);
-  const dw = img.naturalWidth * scale;
-  const dh = img.naturalHeight * scale;
+  const iw = img.naturalWidth;
+  const ih = img.naturalHeight;
+  const zoom = lerp(1.02, 1.11, clamp(progress, 0, 1));
+  const scale = Math.max(boxW / iw, bannerH / ih) * zoom;
+  const dw = iw * scale;
+  const dh = ih * scale;
+  const panX = lerp(-10, 10, progress);
 
   ctx.save();
-  ctx.globalAlpha = art.isDarkTheme ? 0.24 : 0.16;
-  ctx.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
-
-  // Seamless vignette so backdrop melts invisibly into bgBase well above captions
-  ctx.globalAlpha = 1;
-  const vig = ctx.createLinearGradient(0, 0, 0, H);
-  vig.addColorStop(0, hexToRgba(art.palette.bgBase, 0.52));
-  vig.addColorStop(0.42, hexToRgba(art.palette.bgBase, 0.3));
-  vig.addColorStop(0.76, art.palette.bgBase);
-  vig.addColorStop(1, art.palette.bgBase);
-  ctx.fillStyle = vig;
-  ctx.fillRect(0, 0, W, H);
+  // Ambient studio shadow beneath the crisp visual frame
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.48)';
+  ctx.shadowBlur = 30;
+  ctx.shadowOffsetY = 12;
+  drawRoundedRect(ctx, boxX, boxY, boxW, bannerH, 26);
+  ctx.fillStyle = art.palette.surface;
+  ctx.fill();
   ctx.restore();
+
+  // Draw the AI visualization at 100% FULL CRISP OPACITY!
+  ctx.save();
+  drawRoundedRect(ctx, boxX, boxY, boxW, bannerH, 26);
+  ctx.clip();
+  ctx.drawImage(img, boxX + (boxW - dw) / 2 + panX, boxY + (bannerH - dh) / 2, dw, dh);
+  ctx.restore();
+
+  // Crisp glowing rim border matching scene theme
+  drawRoundedRect(ctx, boxX, boxY, boxW, bannerH, 26);
+  ctx.strokeStyle = hexToRgba(art.palette.primary, 0.78);
+  ctx.lineWidth = 3.5;
+  ctx.stroke();
+  ctx.restore();
+
+  return true;
 }
 
 function drawSingleSceneStage(
@@ -98,7 +122,6 @@ function drawSingleSceneStage(
   ctx.save();
   // NO harsh rectangular ctx.clip()! Full-bleed continuous stage with generous bottom margin
   // so camera zooms and transitions NEVER razor-slice graphics above subtitles!
-  drawAtmosphericEditorialBackdrop(ctx, scene, art, progress, assets);
   drawParallaxGhostBackdrop(ctx, scene, art, progress);
 
   applyCameraTransform(ctx, scene.camera, progress, scene.durationSec);
@@ -118,11 +141,31 @@ function drawSingleSceneStage(
     );
   }
 
+  const stageX = STAGE_BOUNDS.motionX + 10;
+  const stageW = STAGE_BOUNDS.motionW - 20;
+  const totalAvailH = Math.max(360, STAGE_BOUNDS.motionY + STAGE_BOUNDS.motionH - bodyTopY);
+
+  // If this data/comparison/diagram scene has an AI visualization image, show it at 100%
+  // FULL CRISP BRIGHTNESS in a dedicated top visual viewport above the animated graphics!
+  const bannerH = Math.min(310, Math.round(totalAvailH * 0.37));
+  const hasTopBanner = drawTopIllustrationBanner(
+    ctx,
+    scene,
+    art,
+    progress,
+    assets,
+    stageX + 6,
+    bodyTopY + 2,
+    stageW - 12,
+    bannerH
+  );
+
+  const moduleTopY = hasTopBanner ? bodyTopY + bannerH + 20 : bodyTopY;
   const bodyBox = {
-    x: STAGE_BOUNDS.motionX + 10,
-    y: bodyTopY,
-    w: STAGE_BOUNDS.motionW - 20,
-    h: Math.max(360, STAGE_BOUNDS.motionY + STAGE_BOUNDS.motionH - bodyTopY),
+    x: stageX,
+    y: moduleTopY,
+    w: stageW,
+    h: Math.max(320, STAGE_BOUNDS.motionY + STAGE_BOUNDS.motionH - moduleTopY),
   };
 
   const renderer = MODULE_RENDERERS[scene.moduleType] ?? MODULE_RENDERERS.stat_spotlight_ring;

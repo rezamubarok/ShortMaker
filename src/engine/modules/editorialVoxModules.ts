@@ -8,7 +8,7 @@ import {
   springPop,
   stagger,
 } from '../mathAndSpring';
-import { fontSpec, truncateWithEllipsis, wrapTextLines } from '../typographyEngine';
+import { drawAutoFitBoxText, fontSpec, truncateWithEllipsis, wrapTextLines } from '../typographyEngine';
 import { getSurfaceCardOpts, safeArray, type ModuleRendererFn } from './types';
 
 export const renderNewspaperHighlighter: ModuleRendererFn = ({ ctx, scene, art, progress, box }) => {
@@ -210,12 +210,14 @@ export const renderEvidenceStampCard: ModuleRendererFn = ({ ctx, scene, art, pro
   drawCard(ctx, box.x, cardY, box.w, cardH, getSurfaceCardOpts(art));
 
   ctx.save();
-  ctx.fillStyle = art.palette.textPrimary;
-  ctx.font = fontSpec(700, 42, art.fonts.body);
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'top';
-  const lines = wrapTextLines(ctx, claimText, box.w - 110, 4);
-  lines.forEach((ln, li) => ctx.fillText(ln, box.x + box.w / 2, cardY + 82 + li * 58));
+  drawAutoFitBoxText(ctx, claimText, box.x + box.w / 2, cardY + cardH * 0.36, box.w - 96, cardH * 0.56, {
+    family: art.fonts.body,
+    weight: 700,
+    maxFontSize: 40,
+    minFontSize: 22,
+    maxLines: 4,
+    color: art.palette.textPrimary,
+  });
 
   if (footnote) {
     ctx.fillStyle = art.palette.textMuted;
@@ -279,13 +281,14 @@ export const renderQuoteManifesto: ModuleRendererFn = ({ ctx, scene, art, progre
   ctx.fillStyle = art.palette.accent;
   ctx.fill();
 
-  ctx.fillStyle = art.palette.textPrimary;
-  ctx.font = fontSpec(700, 44, art.fonts.display);
-  const lines = wrapTextLines(ctx, quote, box.w - 134, 5);
-  lines.forEach((ln, li) => {
-    const lp = easeOutCubic(clamp((progress - 0.1 - li * 0.07) / 0.24, 0, 1));
-    ctx.globalAlpha = lp;
-    ctx.fillText(ln, box.x + 84, cardY + 140 + li * 62);
+  drawAutoFitBoxText(ctx, quote, box.x + 84, cardY + cardH * 0.48, box.w - 128, cardH * 0.62, {
+    family: art.fonts.display,
+    weight: 700,
+    maxFontSize: 42,
+    minFontSize: 22,
+    maxLines: 5,
+    align: 'left',
+    color: art.palette.textPrimary,
   });
 
   if (author) {

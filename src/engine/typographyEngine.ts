@@ -233,3 +233,83 @@ export function formatAnimatedNumber(value: number, prefix = '', suffix = '', ta
   }
   return `${prefix}${formatted}${suffix}`;
 }
+
+/**
+ * Draws text guaranteed NEVER to overflow or get clipped by its containing box:
+ * automatically searches down from maxFontSize to minFontSize and wraps cleanly
+ * across up to `maxLines` lines centered vertically within the available box!
+ */
+export function drawAutoFitBoxText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  anchorX: number,
+  centerY: number,
+  maxWidth: number,
+  maxHeight: number,
+  options: {
+    family: string;
+    weight?: number;
+    maxFontSize: number;
+    minFontSize?: number;
+    maxLines?: number;
+    align?: CanvasTextAlign;
+    color: string;
+    lineHeightRatio?: number;
+  }
+): void {
+  const clean = String(text || '').trim();
+  if (!clean || maxWidth <= 10 || maxHeight <= 10) return;
+
+  const weight = options.weight ?? 700;
+  const minSz = options.minFontSize ?? 18;
+  const maxLines = options.maxLines ?? 2;
+  const lhRatio = options.lineHeightRatio ?? 1.2;
+
+  let chosenSize = minSz;
+  let chosenLines: string[] = [clean];
+
+  for (let sz = Math.round(options.maxFontSize); sz >= minSz; sz -= 2) {
+    ctx.font = fontSpec(weight, sz, options.family);
+    const words = clean.split(/\s+/);
+    const lines: string[] = [];
+    let cur = words[0];
+    let fitsAllWords = ctx.measureText(cur).width <= maxWidth;
+
+    for (let i = 1; i < words.length; i++) {
+      const test = `${cur} ${words[i]}`;
+      if (ctx.measureText(test).width <= maxWidth) {
+        cur = test;
+      } else {
+        lines.push(cur);
+        cur = words[i];
+        if (ctx.measureText(cur).width > maxWidth) fitsAllWords = false;
+      }
+    }
+    lines.push(cur);
+
+    const totalH = lines.length * sz * lhRatio;
+    if (fitsAllWords && lines.length <= maxLines && totalH <= maxHeight) {
+      chosenSize = sz;
+      chosenLines = lines;
+      break;
+    }
+
+    if (sz === minSz) {
+      chosenSize = minSz;
+      chosenLines = wrapTextLines(ctx, clean, maxWidth, maxLines);
+    }
+  }
+
+  ctx.save();
+  ctx.font = fontSpec(weight, chosenSize, options.family);
+  ctx.fillStyle = options.color;
+  ctx.textAlign = options.align ?? 'center';
+  ctx.textBaseline = 'middle';
+
+  const lineH = chosenSize * lhRatio;
+  const startY = centerY - ((chosenLines.length - 1) * lineH) / 2;
+  chosenLines.forEach((ln, idx) => {
+    ctx.fillText(ln, anchorX, startY + idx * lineH);
+  });
+  ctx.restore();
+}

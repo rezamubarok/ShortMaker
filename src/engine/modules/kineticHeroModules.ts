@@ -9,7 +9,12 @@ import {
   stagger,
 } from '../mathAndSpring';
 import { drawVectorIcon, renderCustomSvgSpec } from '../svgVectorRenderer';
-import { fitFontSize, fontSpec, truncateWithEllipsis } from '../typographyEngine';
+import {
+  drawAutoFitBoxText,
+  fitFontSize,
+  fontSpec,
+  truncateWithEllipsis,
+} from '../typographyEngine';
 import { drawGlassPanel, drawStageAura, safeArray, type ModuleRendererFn } from './types';
 
 export const renderKineticSlamHeadline: ModuleRendererFn = ({ ctx, scene, art, progress, box }) => {
@@ -257,11 +262,15 @@ export const renderChecklistStamp: ModuleRendererFn = ({ ctx, scene, art, progre
     }
     ctx.stroke();
 
-    ctx.fillStyle = art.palette.textPrimary;
-    ctx.font = fontSpec(700, 34, art.fonts.body);
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(truncateWithEllipsis(ctx, String(it.text || ''), box.w - 150), box.x + 116, cy + 1);
+    drawAutoFitBoxText(ctx, String(it.text || ''), box.x + 116, cy + 1, box.w - 152, rowH - 22, {
+      family: art.fonts.body,
+      weight: 700,
+      maxFontSize: 33,
+      minFontSize: 21,
+      maxLines: 2,
+      align: 'left',
+      color: art.palette.textPrimary,
+    });
     ctx.restore();
   });
 };
@@ -528,65 +537,87 @@ export const renderIllustratedStoryStage: ModuleRendererFn = ({
     ctx.restore();
   }
 
-  // Beat 2: Floating Glass HUD Stat Card overlapping bottom-right corner!
+  // Beat 2: Floating Glass HUD Stat Card overlapping bottom-right corner (never collides with caption!)
+  let hudBottomY = frameY + frameH;
   if (statValue) {
     const sp = springPop(clamp((progress - 0.24) / 0.28, 0, 1));
     ctx.save();
-    const sw = 320;
-    const sh = 122;
-    const sx = frameX + frameW - sw - 22;
-    const sy = frameY + frameH - sh + 22;
+    const sw = 308;
+    const sh = 114;
+    const sx = frameX + frameW - sw - 20;
+    const sy = frameY + frameH - sh - 16;
+    hudBottomY = sy + sh;
     ctx.translate(sx + sw / 2, sy + sh / 2);
     ctx.scale(sp, sp);
     drawGlassPanel(ctx, -sw / 2, -sh / 2, sw, sh, art, {
       accent: art.palette.accent,
-      radius: 22,
-      alpha: 0.92,
+      radius: 20,
+      alpha: 0.94,
     });
-    const valSz = fitFontSize(ctx, statValue, 'Outfit', 900, sw - 40, 56, 30);
+    const valSz = fitFontSize(ctx, statValue, 'Outfit', 900, sw - 42, 52, 28);
     ctx.font = fontSpec(900, valSz, 'Outfit');
     ctx.fillStyle = art.palette.accent;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(statValue, 0, statLabel ? -14 : 2);
+    ctx.fillText(statValue, 0, statLabel ? -16 : 2);
     if (statLabel) {
-      ctx.fillStyle = art.palette.textPrimary;
-      ctx.font = fontSpec(700, 22, art.fonts.mono);
-      ctx.fillText(truncateWithEllipsis(ctx, statLabel.toUpperCase(), sw - 34), 0, 34);
+      drawAutoFitBoxText(ctx, statLabel.toUpperCase(), 0, 30, sw - 34, 34, {
+        family: art.fonts.mono,
+        weight: 700,
+        maxFontSize: 21,
+        minFontSize: 15,
+        maxLines: 1,
+        color: art.palette.textPrimary,
+      });
     }
     ctx.restore();
   }
 
-  // Beat 3: Floating editorial callout tag on bottom-left
+  // Beat 3: Floating editorial callout tag on bottom-left (strictly sized so it NEVER hits HUD box!)
   if (pointerText) {
     const pp = springPop(clamp((progress - 0.36) / 0.26, 0, 1));
     ctx.save();
-    ctx.font = fontSpec(800, 25, art.fonts.body);
-    const pw = Math.min(440, ctx.measureText(pointerText).width + 48);
-    const px = frameX + 24;
-    const py = frameY + frameH - 76;
-    ctx.translate(px + pw / 2, py + 26);
+    const maxPointerW = statValue ? frameW - 368 : frameW - 56;
+    ctx.font = fontSpec(800, 24, art.fonts.body);
+    const pw = Math.min(maxPointerW, Math.max(180, ctx.measureText(pointerText).width + 46));
+    const ph = 58;
+    const px = frameX + 20;
+    const py = frameY + frameH - ph - 18;
+    ctx.translate(px + pw / 2, py + ph / 2);
     ctx.scale(pp, pp);
-    drawRoundedRect(ctx, -pw / 2, -26, pw, 52, 16);
+    drawRoundedRect(ctx, -pw / 2, -ph / 2, pw, ph, 16);
     ctx.fillStyle = art.palette.primary;
     ctx.fill();
-    ctx.fillStyle = '#FFFFFF';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(truncateWithEllipsis(ctx, pointerText, pw - 28), 0, 1);
+    drawAutoFitBoxText(ctx, pointerText, 0, 1, pw - 28, ph - 12, {
+      family: art.fonts.body,
+      weight: 800,
+      maxFontSize: 24,
+      minFontSize: 16,
+      maxLines: 2,
+      color: '#FFFFFF',
+    });
     ctx.restore();
   }
 
   ctx.restore();
 
   if (caption) {
-    ctx.save();
-    ctx.fillStyle = art.palette.textPrimary;
-    ctx.font = fontSpec(700, 30, art.fonts.body);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(truncateWithEllipsis(ctx, caption, box.w - 60), cx, frameY + frameH + 62);
-    ctx.restore();
+    drawAutoFitBoxText(
+      ctx,
+      caption,
+      cx,
+      Math.max(frameY + frameH + 44, hudBottomY + 42),
+      box.w - 48,
+      74,
+      {
+        family: art.fonts.body,
+        weight: 700,
+        maxFontSize: 29,
+        minFontSize: 20,
+        maxLines: 2,
+        color: art.palette.textPrimary,
+      }
+    );
   }
 };
 
@@ -664,25 +695,39 @@ export const renderSplitVisualData: ModuleRendererFn = ({
 
   drawGlassPanel(ctx, imgX, dataY, imgW, dataH, art, { accent: barCol, radius: 26 });
 
-  // Left: Metric Label & Bar Caption | Right: Big Animated Stat
-  ctx.fillStyle = art.palette.textPrimary;
-  ctx.font = fontSpec(800, 34, art.fonts.body);
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'top';
-  ctx.fillText(truncateWithEllipsis(ctx, metricLabel, imgW - 320), imgX + 34, dataY + 30);
+  // Left: Metric Label & Bar Caption (auto-fit multi-line, zero cutoff!) | Right: Big Animated Stat
+  const mvSz = fitFontSize(ctx, metricValue, 'Outfit', 900, 250, 66, 32);
+  ctx.font = fontSpec(900, mvSz, 'Outfit');
+  const mvWidth = Math.min(265, ctx.measureText(metricValue).width + 24);
+  const leftMaxW = Math.max(240, imgW - mvWidth - 82);
+
+  drawAutoFitBoxText(ctx, metricLabel, imgX + 34, dataY + (barCaption ? 46 : 62), leftMaxW, 56, {
+    family: art.fonts.body,
+    weight: 800,
+    maxFontSize: 32,
+    minFontSize: 20,
+    maxLines: 2,
+    align: 'left',
+    color: art.palette.textPrimary,
+  });
 
   if (barCaption) {
-    ctx.fillStyle = art.palette.textMuted;
-    ctx.font = fontSpec(600, 25, art.fonts.body);
-    ctx.fillText(truncateWithEllipsis(ctx, barCaption, imgW - 320), imgX + 34, dataY + 76);
+    drawAutoFitBoxText(ctx, barCaption, imgX + 34, dataY + 98, leftMaxW, 38, {
+      family: art.fonts.body,
+      weight: 600,
+      maxFontSize: 23,
+      minFontSize: 16,
+      maxLines: 1,
+      align: 'left',
+      color: art.palette.textMuted,
+    });
   }
 
-  const mvSz = fitFontSize(ctx, metricValue, 'Outfit', 900, 260, 68, 36);
   ctx.font = fontSpec(900, mvSz, 'Outfit');
   ctx.fillStyle = barCol;
   ctx.textAlign = 'right';
-  ctx.textBaseline = 'top';
-  ctx.fillText(metricValue, imgX + imgW - 34, dataY + 22);
+  ctx.textBaseline = 'middle';
+  ctx.fillText(metricValue, imgX + imgW - 34, dataY + 62);
 
   // Glowing animated meter bar
   const trackX = imgX + 34;
@@ -895,12 +940,12 @@ export const renderCtaActionOutro: ModuleRendererFn = ({
     ctx.restore();
   });
 
-  // Optional Comment Debate Prompt Card underneath
+  // Optional Comment Debate Prompt Card underneath (auto-fit up to 2 lines, never truncated!)
   if (commentPrompt) {
     const cp = springPop(clamp((progress - 0.34) / 0.28, 0, 1));
-    const cardY = pillsY + 112;
-    const cardW = box.w - 48;
-    const cardH = 108;
+    const cardY = pillsY + 106;
+    const cardW = box.w - 40;
+    const cardH = 128;
 
     ctx.save();
     ctx.translate(cx, cardY + cardH / 2);
@@ -909,18 +954,30 @@ export const renderCtaActionOutro: ModuleRendererFn = ({
       accent: art.palette.primary,
       radius: 24,
     });
-    ctx.fillStyle = art.palette.primary;
-    ctx.font = fontSpec(800, 22, art.fonts.mono);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(
-      truncateWithEllipsis(ctx, (subNote || 'KOMENTAR DI BAWAH ↓').toUpperCase(), cardW - 60),
+    drawAutoFitBoxText(
+      ctx,
+      (subNote || 'TULIS DI KOMENTAR ↓').toUpperCase(),
       0,
-      -20
+      -34,
+      cardW - 56,
+      28,
+      {
+        family: art.fonts.mono,
+        weight: 800,
+        maxFontSize: 21,
+        minFontSize: 16,
+        maxLines: 1,
+        color: art.palette.primary,
+      }
     );
-    ctx.fillStyle = art.palette.textPrimary;
-    ctx.font = fontSpec(700, 30, art.fonts.body);
-    ctx.fillText(truncateWithEllipsis(ctx, commentPrompt, cardW - 56), 0, 20);
+    drawAutoFitBoxText(ctx, commentPrompt, 0, 18, cardW - 56, 68, {
+      family: art.fonts.body,
+      weight: 700,
+      maxFontSize: 29,
+      minFontSize: 19,
+      maxLines: 2,
+      color: art.palette.textPrimary,
+    });
     ctx.restore();
   }
 };

@@ -278,8 +278,13 @@ export async function populateOptionalCutouts(
   onProgress?: (done: number, total: number) => void
 ): Promise<{ generatedCount: number; attemptedCount: number; modelUsed: string }> {
   const targets = scenes
-    .filter((s) => Boolean(s.cutoutPrompt) && !s.cutoutImageDataUrl)
-    .slice(0, 6);
+    .filter(
+      (s) =>
+        s.moduleType !== 'cta_action_outro' &&
+        Boolean(s.cutoutPrompt) &&
+        !s.cutoutImageDataUrl
+    )
+    .slice(0, 7);
 
   if (targets.length === 0) {
     return { generatedCount: 0, attemptedCount: 0, modelUsed: 'skipped' };

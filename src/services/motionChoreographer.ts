@@ -174,14 +174,11 @@ function sanitizeScene(
     mod === 'split_visual_data';
 
   const inferredMode: SceneSpec['visualImageMode'] =
-    raw?.visualImageMode ??
-    (mod === 'editorial_cutout_stage'
+    raw?.visualImageMode === 'cutout_sticker' || mod === 'editorial_cutout_stage'
       ? 'cutout_sticker'
-      : mod === 'illustrated_story_stage' || mod === 'split_visual_data'
+      : raw?.cutoutPrompt || isVisualHeroMod
         ? 'hero_illustration'
-        : raw?.cutoutPrompt
-          ? 'editorial_backdrop'
-          : undefined);
+        : undefined;
 
   const cutoutPrompt = raw?.cutoutPrompt
     ? String(raw.cutoutPrompt).slice(0, 220)
@@ -263,9 +260,10 @@ STRICT VISUAL RELEVANCE, MANDATORY CTA, LANGUAGE LOCK & ANTI-PPT RULES:
      * subNote: ${plan.language === 'id' ? '"TULIS DI KOMENTAR ↓"' : '"DROP YOUR TAKE BELOW ↓"'}
 3. 100% LANGUAGE LOCK: The video language is ${plan.language === 'id' ? 'INDONESIAN (ID)' : 'ENGLISH (US)'}.
    - ${plan.language === 'id' ? 'ALL on-screen text (headline, sublabel, badgeText, pointerText, statLabel, caption, chart labels, checklist items, CTA text) MUST be crisp natural INDONESIAN! ZERO stray English filler labels.' : 'ALL on-screen text MUST be crisp native US English.'}
-4. RICH AI VISUAL STORYTELLING (60–80% of scenes / 4–6 scenes total!):
+4. RICH AI VISUAL STORYTELLING (70–90% of content scenes — 5–7 scenes total, ALWAYS 100% CRISP & VISIBLE!):
    - Scene #0 (HOOK) MUST use "illustrated_story_stage" or "editorial_cutout_stage" with a literal, scroll-stopping concrete illustration of the hook's exact subject!
-   - Alternate "illustrated_story_stage", "split_visual_data", and "editorial_cutout_stage" with exact data/comparison/editorial modules (bar_race, line_trend, candlestick_chart, versus_slam, newspaper_highlighter, anatomy_spotlight, isometric_stack, flowchart_network, big_counter, timeline_vertical).
+   - Use "illustrated_story_stage", "split_visual_data", and "editorial_cutout_stage" across key narrative scenes, AND attach a vivid "cutoutPrompt" (with visualImageMode: "hero_illustration") to data/comparison/chart scenes too — our engine automatically displays it in a crisp 100%-opacity visual banner right above the chart!
+   - Never leave a content scene dull or purely text-only (only the final "cta_action_outro" skips an illustration).
 5. ZERO consecutive identical moduleType.
 6. SHORT CRISP LABELS: Keep "headline" ultra-punchy (2–4 words max, NO trailing period!) directly echoing the key phrase of that sentence.
 7. Whenever you include "cutoutPrompt", write a HYPER-LITERAL ENGLISH visual description specifying: (a) EXACT subject/object/person, (b) EXACT action/pose/state, (c) EXACT props/environment matching that sentence (ZERO text/words inside the generated image!).
@@ -311,8 +309,8 @@ Return ONLY valid JSON:
   }
 
   const isId = plan.language === 'id';
-  // Guarantee visual richness: ensure at least the Hook (#0) and >= 50% of scenes carry AI illustrations!
-  const withVisualCount = scenes.filter((s) => Boolean(s.cutoutPrompt)).length;
+  // Guarantee visual richness: ensure Hook (#0) and almost all content scenes (up to 7, excluding final CTA) have crisp 100%-visible AI illustrations!
+  const nonCtaCount = Math.max(1, scenes.length - 1);
   if (scenes[0] && !scenes[0].cutoutPrompt) {
     scenes[0].moduleType = 'illustrated_story_stage';
     scenes[0].visualImageMode = 'hero_illustration';
@@ -324,36 +322,33 @@ Return ONLY valid JSON:
       pointerText: scenes[0].headline,
     };
   }
-  if (withVisualCount < Math.min(4, Math.ceil(scenes.length * 0.6))) {
-    for (let i = 1; i < scenes.length; i++) {
-      const curCount = scenes.filter((s) => Boolean(s.cutoutPrompt)).length;
-      if (curCount >= Math.min(5, Math.ceil(scenes.length * 0.65))) break;
-      if (!scenes[i].cutoutPrompt && i % 2 === 0) {
-        const seg = plan.segments[i];
-        scenes[i].cutoutPrompt = `Literal concrete editorial illustration showing: ${seg.visualIntent || seg.narration}`;
-        if (
-          scenes[i].moduleType === 'kinetic_slam_headline' ||
-          scenes[i].moduleType === 'stat_spotlight_ring' ||
-          scenes[i].moduleType === 'quote_manifesto'
-        ) {
-          scenes[i].moduleType = i % 4 === 0 ? 'split_visual_data' : 'illustrated_story_stage';
-          scenes[i].visualImageMode = 'hero_illustration';
-          scenes[i].moduleData =
-            scenes[i].moduleType === 'split_visual_data'
-              ? {
-                  metricValue: seg.keyFactOrNumber || scenes[i].headline.slice(0, 10),
-                  metricLabel: scenes[i].headline,
-                  barPct: 78,
-                  barCaption: scenes[i].sublabel || (isId ? 'POIN PENTING' : 'KEY INSIGHT'),
-                }
-              : {
-                  badgeText: scenes[i].sublabel || (isId ? 'VISUALISASI' : 'VISUAL'),
-                  statValue: seg.keyFactOrNumber || '',
-                  pointerText: scenes[i].headline,
-                };
-        } else {
-          scenes[i].visualImageMode = 'editorial_backdrop';
-        }
+  const targetVisuals = Math.min(7, nonCtaCount);
+  for (let i = 1; i < nonCtaCount; i++) {
+    const curCount = scenes.filter((s, idx) => idx < nonCtaCount && Boolean(s.cutoutPrompt)).length;
+    if (curCount >= targetVisuals) break;
+    if (!scenes[i].cutoutPrompt) {
+      const seg = plan.segments[i];
+      scenes[i].cutoutPrompt = `Literal concrete editorial illustration showing: ${seg.visualIntent || seg.narration}`;
+      scenes[i].visualImageMode = 'hero_illustration';
+      if (
+        scenes[i].moduleType === 'kinetic_slam_headline' ||
+        scenes[i].moduleType === 'stat_spotlight_ring' ||
+        scenes[i].moduleType === 'quote_manifesto'
+      ) {
+        scenes[i].moduleType = i % 2 === 0 ? 'split_visual_data' : 'illustrated_story_stage';
+        scenes[i].moduleData =
+          scenes[i].moduleType === 'split_visual_data'
+            ? {
+                metricValue: seg.keyFactOrNumber || scenes[i].headline.slice(0, 10),
+                metricLabel: scenes[i].headline,
+                barPct: 78,
+                barCaption: scenes[i].sublabel || (isId ? 'POIN PENTING' : 'KEY INSIGHT'),
+              }
+            : {
+                badgeText: scenes[i].sublabel || (isId ? 'VISUALISASI' : 'VISUAL'),
+                statValue: seg.keyFactOrNumber || '',
+                pointerText: scenes[i].headline,
+              };
       }
     }
   }

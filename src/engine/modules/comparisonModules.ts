@@ -9,7 +9,13 @@ import {
   springPop,
   stagger,
 } from '../mathAndSpring';
-import { fitFontSize, fontSpec, truncateWithEllipsis, wrapTextLines } from '../typographyEngine';
+import {
+  drawAutoFitBoxText,
+  fitFontSize,
+  fontSpec,
+  truncateWithEllipsis,
+  wrapTextLines,
+} from '../typographyEngine';
 import {
   drawGlassPanel,
   drawStageAura,
@@ -153,14 +159,26 @@ export const renderRankedLeaderboard: ModuleRendererFn = ({ ctx, scene, art, pro
     ctx.fillText(`#${r.rank ?? idx + 1}`, box.x + 24 + (rowH - 48) / 2, y + rowH / 2 + 2);
 
     const textX = box.x + rowH + 14;
-    ctx.fillStyle = art.palette.textPrimary;
-    ctx.font = fontSpec(800, 34, art.fonts.body);
-    ctx.textAlign = 'left';
-    ctx.fillText(truncateWithEllipsis(ctx, String(r.title || ''), box.w - rowH - 180), textX, y + rowH * 0.38);
+    const maxRowTextW = box.w - rowH - 160;
+    drawAutoFitBoxText(ctx, String(r.title || ''), textX, y + rowH * 0.36, maxRowTextW, rowH * 0.44, {
+      family: art.fonts.body,
+      weight: 800,
+      maxFontSize: 32,
+      minFontSize: 20,
+      maxLines: 2,
+      align: 'left',
+      color: art.palette.textPrimary,
+    });
 
-    ctx.fillStyle = art.palette.textMuted;
-    ctx.font = fontSpec(700, 24, art.fonts.mono);
-    ctx.fillText(truncateWithEllipsis(ctx, String(r.tag || ''), box.w - rowH - 180), textX, y + rowH * 0.72);
+    drawAutoFitBoxText(ctx, String(r.tag || ''), textX, y + rowH * 0.76, maxRowTextW, rowH * 0.28, {
+      family: art.fonts.mono,
+      weight: 700,
+      maxFontSize: 22,
+      minFontSize: 16,
+      maxLines: 1,
+      align: 'left',
+      color: art.palette.textMuted,
+    });
 
     if (typeof r.scorePct === 'number') {
       ctx.fillStyle = col;
@@ -231,15 +249,42 @@ export const renderTimelineVertical: ModuleRendererFn = ({ ctx, scene, art, prog
     ctx.globalAlpha = clamp(p * 1.4, 0, 1);
     drawCard(ctx, cardX, y, cardW, itemH, getSurfaceCardOpts(art));
 
-    ctx.fillStyle = art.palette.textPrimary;
-    ctx.font = fontSpec(800, 32, art.fonts.body);
-    ctx.textAlign = 'left';
-    ctx.fillText(truncateWithEllipsis(ctx, String(ev.title || ''), cardW - 56), cardX + 28, y + itemH * 0.38);
+    drawAutoFitBoxText(
+      ctx,
+      String(ev.title || ''),
+      cardX + 26,
+      y + itemH * (ev.detail ? 0.34 : 0.5),
+      cardW - 52,
+      itemH * (ev.detail ? 0.44 : 0.72),
+      {
+        family: art.fonts.body,
+        weight: 800,
+        maxFontSize: 30,
+        minFontSize: 19,
+        maxLines: 2,
+        align: 'left',
+        color: art.palette.textPrimary,
+      }
+    );
 
     if (ev.detail) {
-      ctx.fillStyle = art.palette.textMuted;
-      ctx.font = fontSpec(600, 26, art.fonts.body);
-      ctx.fillText(truncateWithEllipsis(ctx, String(ev.detail), cardW - 56), cardX + 28, y + itemH * 0.72);
+      drawAutoFitBoxText(
+        ctx,
+        String(ev.detail),
+        cardX + 26,
+        y + itemH * 0.74,
+        cardW - 52,
+        itemH * 0.36,
+        {
+          family: art.fonts.body,
+          weight: 600,
+          maxFontSize: 24,
+          minFontSize: 16,
+          maxLines: 2,
+          align: 'left',
+          color: art.palette.textMuted,
+        }
+      );
     }
     ctx.restore();
   });
