@@ -28,4 +28,31 @@ describe('Gemini Canvas thin loader and dist build artifacts', () => {
       expect(fs.statSync(cssPath).size).toBeGreaterThan(1_000);
     }
   });
+
+  it('bundles all 10 mastered CC0 studio SFX MP3s in public/sfx and dist/sfx', () => {
+    const required = [
+      'whoosh.mp3',
+      'whoosh2.mp3',
+      'pop.mp3',
+      'type_click.mp3',
+      'tick.mp3',
+      'impact.mp3',
+      'riser.mp3',
+      'chime.mp3',
+      'shutter.mp3',
+      'marker.mp3',
+    ];
+    for (const file of required) {
+      const pubFile = path.join(root, 'public', 'sfx', file);
+      expect(fs.existsSync(pubFile)).toBe(true);
+      expect(fs.statSync(pubFile).size).toBeGreaterThan(500);
+
+      const distSfxDir = path.join(root, 'dist', 'sfx');
+      if (fs.existsSync(distSfxDir)) {
+        const distFile = path.join(distSfxDir, file);
+        expect(fs.existsSync(distFile)).toBe(true);
+        expect(fs.statSync(distFile).size).toBeGreaterThan(500);
+      }
+    }
+  });
 });

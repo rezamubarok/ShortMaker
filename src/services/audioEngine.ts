@@ -1,6 +1,7 @@
 import { APP_CONFIG } from '../config/appConfig';
 import type { SceneSpec, ScriptPlan, SfxCue, SfxType, WordTiming } from '../types/motion';
 import { callGeminiGenerateContent } from './geminiClient';
+import { loadStudioSfxBuffers, type SfxAssetKey } from './sfxLibrary';
 
 /**
  * Decodes Base64-encoded 16-bit Signed Little-Endian PCM into normalized Float32Array [-1, 1].
@@ -743,9 +744,58 @@ function scheduleProceduralSfx(
   });
 }
 
+const STUDIO_SFX_LEVELS: Record<SfxType, number> = {
+  whoosh: 0.78,
+  impact: 0.82,
+  pop: 0.78,
+  type_click: 0.88,
+  tick: 0.68,
+  chime: 0.76,
+  shutter: 0.78,
+  marker: 0.78,
+  riser: 0.72,
+};
+
+function scheduleStudioOrFallbackSfx(
+  ctx: OfflineAudioContext,
+  dest: AudioNode,
+  studioBuffers: Map<SfxAssetKey, AudioBuffer>,
+  timeSec: number,
+  type: SfxType,
+  gainScale = 1.0,
+  variantIndex = 0
+): void {
+  const t = Math.max(0.01, timeSec);
+  const key: SfxAssetKey =
+    type === 'whoosh' && variantIndex % 2 === 1 && studioBuffers.has('whoosh2')
+      ? 'whoosh2'
+      : type;
+  const sampleBuf = studioBuffers.get(key);
+
+  if (sampleBuf) {
+    const src = ctx.createBufferSource();
+    src.buffer = sampleBuf;
+    // Slight deterministic playbackRate variation (+/- 4%) keeps repeated pops/ticks organic
+    const rateJitter = 1 + (((variantIndex * 37) % 9) - 4) * 0.01;
+    src.playbackRate.setValueAtTime(rateJitter, t);
+
+    const gNode = ctx.createGain();
+    const level = Math.max(0.25, Math.min(1.0, (STUDIO_SFX_LEVELS[type] ?? 0.75) * gainScale));
+    gNode.gain.setValueAtTime(level, t);
+
+    src.connect(gNode).connect(dest);
+    src.start(t);
+    return;
+  }
+
+  // Fallback procedural SFX (boosted clearly above old quiet levels)
+  scheduleProceduralSfx(ctx, dest, t, type, Math.min(0.85, 0.65 * gainScale));
+}
+
 /**
  * Renders the final 48kHz stereo broadcast mix from the SINGLE continuous voiceover PCM
- * + beat-synced procedural Motion SFX (ZERO BGM, ZERO seam clicks between scenes!).
+ * + REAL studio CC0 Motion SFX hosted in `dist/sfx/*.mp3` on a dedicated parallel SFX bus
+ * (so voice compression NEVER drowns out whooshes, pops, clicks, or impacts!).
  */
 export async function renderFinalAudioMix(
   scenes: SceneSpec[],
@@ -762,16 +812,28 @@ export async function renderFinalAudioMix(
 
   const ctx = new OfflineCtx(2, totalFrames, sampleRate);
 
-  const compressor = ctx.createDynamicsCompressor();
-  compressor.threshold.setValueAtTime(-16, 0);
-  compressor.knee.setValueAtTime(14, 0);
-  compressor.ratio.setValueAtTime(3.0, 0);
-  compressor.attack.setValueAtTime(0.005, 0);
-  compressor.release.setValueAtTime(0.14, 0);
+  // Preload all 10 studio CC0 MP3 samples (67 KB total, cached after first load)
+  const studioBuffers = await loadStudioSfxBuffers(ctx);
 
-  const masterGain = ctx.createGain();
-  masterGain.gain.setValueAtTime(1.06, 0);
-  compressor.connect(masterGain).connect(ctx.destination);
+  // Final master peak safety limiter only (prevents clipping without squashing SFX under voice!)
+  const masterLimiter = ctx.createDynamicsCompressor();
+  masterLimiter.threshold.setValueAtTime(-1.8, 0);
+  masterLimiter.knee.setValueAtTime(3, 0);
+  masterLimiter.ratio.setValueAtTime(12, 0);
+  masterLimiter.attack.setValueAtTime(0.002, 0);
+  masterLimiter.release.setValueAtTime(0.08, 0);
+  masterLimiter.connect(ctx.destination);
+
+  // Dedicated Voiceover Chain (compressed independently so SFX stay crisp & punchy!)
+  const voiceCompressor = ctx.createDynamicsCompressor();
+  voiceCompressor.threshold.setValueAtTime(-16, 0);
+  voiceCompressor.knee.setValueAtTime(14, 0);
+  voiceCompressor.ratio.setValueAtTime(3.0, 0);
+  voiceCompressor.attack.setValueAtTime(0.005, 0);
+  voiceCompressor.release.setValueAtTime(0.14, 0);
+
+  const voiceGain = ctx.createGain();
+  voiceGain.gain.setValueAtTime(0.95, 0);
 
   const voiceHighpass = ctx.createBiquadFilter();
   voiceHighpass.type = 'highpass';
@@ -783,9 +845,13 @@ export async function renderFinalAudioMix(
   voicePresence.Q.setValueAtTime(1.1, 0);
   voicePresence.gain.setValueAtTime(2.2, 0);
 
-  voiceHighpass.connect(voicePresence).connect(compressor);
+  voiceHighpass
+    .connect(voicePresence)
+    .connect(voiceCompressor)
+    .connect(voiceGain)
+    .connect(masterLimiter);
 
-  // 1. Place the SINGLE unbroken voiceover track at 0.0s (100% seamless & consistent!)
+  // 1. Place the SINGLE unbroken voiceover track at 0.0s
   if (unifiedOrSegmentPcm24k instanceof Float32Array) {
     if (unifiedOrSegmentPcm24k.length > 0) {
       const clipBuf = ctx.createBuffer(1, unifiedOrSegmentPcm24k.length, APP_CONFIG.tts.rawSampleRate);
@@ -808,28 +874,46 @@ export async function renderFinalAudioMix(
     });
   }
 
-  // 2. Schedule transition whooshes & per-scene procedural Motion SFX cues
+  // 2. Parallel Studio SFX Bus routed directly into masterLimiter (NEVER squashed by voice!)
   const sfxBus = ctx.createGain();
-  sfxBus.gain.setValueAtTime(0.75, 0);
-  sfxBus.connect(compressor);
+  sfxBus.gain.setValueAtTime(0.96, 0);
+  sfxBus.connect(masterLimiter);
 
   scenes.forEach((scene, idx) => {
+    // Crisp transition SFX at EVERY scene cut
     if (idx > 0) {
       const transSfx: SfxType =
         scene.transitionIn === 'hard_punch'
           ? 'impact'
           : scene.transitionIn === 'split_shutter'
             ? 'shutter'
-            : 'whoosh';
-      scheduleProceduralSfx(ctx, sfxBus, Math.max(0.02, scene.startSec - 0.14), transSfx, 0.34);
+            : scene.transitionIn === 'iris_circle'
+              ? 'pop'
+              : 'whoosh';
+      scheduleStudioOrFallbackSfx(
+        ctx,
+        sfxBus,
+        studioBuffers,
+        Math.max(0.02, scene.startSec - 0.14),
+        transSfx,
+        1.0,
+        idx
+      );
     } else {
-      scheduleProceduralSfx(ctx, sfxBus, 0.03, 'impact', 0.3);
+      // Opening Hook Impact + crisp visual reveal pop
+      scheduleStudioOrFallbackSfx(ctx, sfxBus, studioBuffers, 0.02, 'impact', 1.0, 0);
     }
 
-    const cues: SfxCue[] = Array.isArray(scene.sfxCues) ? scene.sfxCues : [];
-    cues.forEach((cue) => {
-      const cueTime = scene.startSec + Math.max(0, Math.min(0.92, cue.offsetRatio)) * scene.durationSec;
-      scheduleProceduralSfx(ctx, sfxBus, cueTime, cue.type, cue.gain ?? 0.28);
+    const cues: SfxCue[] =
+      Array.isArray(scene.sfxCues) && scene.sfxCues.length > 0
+        ? scene.sfxCues
+        : [{ offsetRatio: 0.18, type: 'pop', gain: 0.35 }];
+
+    cues.forEach((cue, cIdx) => {
+      const cueTime =
+        scene.startSec + Math.max(0.03, Math.min(0.92, cue.offsetRatio)) * scene.durationSec;
+      const scale = Math.max(0.65, Math.min(1.15, (cue.gain ?? 0.32) / 0.32));
+      scheduleStudioOrFallbackSfx(ctx, sfxBus, studioBuffers, cueTime, cue.type, scale, idx + cIdx);
     });
   });
 
