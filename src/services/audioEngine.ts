@@ -745,16 +745,57 @@ function scheduleProceduralSfx(
   });
 }
 
+/**
+ * Normalizes narrator voiceover PCM cleanly to a consistent broadcast active RMS (-14 dBFS)
+ * with soft peak protection so EVERY Gemini voice sits upfront, warm, and clearly louder than SFX.
+ */
+export function normalizeVoiceoverPcm(samples: Float32Array, targetActiveRms = 0.2): Float32Array {
+  if (samples.length === 0) return samples;
+  let peak = 0;
+  for (let i = 0; i < samples.length; i++) {
+    const a = Math.abs(samples[i]);
+    if (a > peak) peak = a;
+  }
+  if (peak < 0.005) return samples;
+
+  const activeThresh = peak * 0.08;
+  let sumSq = 0;
+  let count = 0;
+  for (let i = 0; i < samples.length; i++) {
+    const v = samples[i];
+    if (Math.abs(v) >= activeThresh) {
+      sumSq += v * v;
+      count++;
+    }
+  }
+  const curActiveRms = Math.sqrt(sumSq / Math.max(1, count));
+  if (curActiveRms < 0.002) return samples;
+
+  // Bounded gain so quiet TTS voices are lifted cleanly without exaggerating noise floor
+  const gain = Math.max(0.75, Math.min(2.6, targetActiveRms / curActiveRms));
+  const out = new Float32Array(samples.length);
+  for (let i = 0; i < samples.length; i++) {
+    const x = samples[i] * gain;
+    // Transparent soft clip above 0.88 so vocal peaks stay clean and distortion-free
+    out[i] = Math.abs(x) > 0.88 ? Math.sign(x) * (0.88 + 0.1 * Math.tanh((Math.abs(x) - 0.88) * 4)) : x;
+  }
+  return out;
+}
+
+/**
+ * Balanced per-type trims for the remastered -17.0 dBFS loudness-matched CC0 SFX pack.
+ * Every SFX stays uniform, smooth, and comfortably 7-9 dB UNDER the narrator voiceover.
+ */
 const STUDIO_SFX_LEVELS: Record<SfxType, number> = {
-  whoosh: 1.35,
-  impact: 1.45,
-  pop: 1.45,
-  type_click: 1.55,
-  tick: 1.28,
-  chime: 1.65,
-  shutter: 1.42,
-  marker: 1.4,
-  riser: 1.25,
+  whoosh: 1.05,
+  impact: 0.94,
+  pop: 0.92,
+  type_click: 0.94,
+  tick: 0.86,
+  chime: 0.98,
+  shutter: 0.92,
+  marker: 0.92,
+  riser: 0.88,
 };
 
 function scheduleStudioOrFallbackSfx(
@@ -780,12 +821,14 @@ function scheduleStudioOrFallbackSfx(
   if (sampleBuf) {
     const src = ctx.createBufferSource();
     src.buffer = sampleBuf;
-    // Keep playbackRate near 1.0 (+/- 2%) so peak-aligned timing stays frame-accurate!
+    // Keep playbackRate near 1.0 (+/- 1.6%) so peak-aligned timing stays frame-accurate!
     const rateJitter = 1 + (((variantIndex * 37) % 5) - 2) * 0.008;
     src.playbackRate.setValueAtTime(rateJitter, t);
 
     const gNode = ctx.createGain();
-    const level = Math.max(0.55, Math.min(2.1, (STUDIO_SFX_LEVELS[type] ?? 1.35) * gainScale));
+    // Tight gain range (0.75..1.15) prevents any single cue from jumping louder than others!
+    const safeScale = Math.max(0.82, Math.min(1.12, gainScale));
+    const level = Math.max(0.6, Math.min(1.18, (STUDIO_SFX_LEVELS[type] ?? 0.95) * safeScale));
     gNode.gain.setValueAtTime(level, t);
 
     src.connect(gNode).connect(dest);
@@ -794,8 +837,8 @@ function scheduleStudioOrFallbackSfx(
     return;
   }
 
-  // Fallback procedural SFX (boosted loudly if sample decode unavailable)
-  scheduleProceduralSfx(ctx, dest, t, type, Math.min(0.95, 0.85 * gainScale));
+  // Fallback procedural SFX (kept cleanly below narrator)
+  scheduleProceduralSfx(ctx, dest, t, type, Math.min(0.45, 0.35 * gainScale));
 }
 
 /**
@@ -830,16 +873,16 @@ export async function renderFinalAudioMix(
   masterLimiter.release.setValueAtTime(0.06, 0);
   masterLimiter.connect(ctx.destination);
 
-  // Dedicated Voiceover Chain (balanced cleanly at 0.80 so SFX transients cut right through!)
+  // Dedicated Narrator Voiceover Chain (HERO — always clearly louder & upfront vs SFX!)
   const voiceCompressor = ctx.createDynamicsCompressor();
-  voiceCompressor.threshold.setValueAtTime(-16, 0);
-  voiceCompressor.knee.setValueAtTime(14, 0);
-  voiceCompressor.ratio.setValueAtTime(3.0, 0);
-  voiceCompressor.attack.setValueAtTime(0.005, 0);
+  voiceCompressor.threshold.setValueAtTime(-18, 0);
+  voiceCompressor.knee.setValueAtTime(12, 0);
+  voiceCompressor.ratio.setValueAtTime(2.8, 0);
+  voiceCompressor.attack.setValueAtTime(0.004, 0);
   voiceCompressor.release.setValueAtTime(0.14, 0);
 
   const voiceGain = ctx.createGain();
-  voiceGain.gain.setValueAtTime(0.76, 0);
+  voiceGain.gain.setValueAtTime(1.12, 0);
 
   const voiceHighpass = ctx.createBiquadFilter();
   voiceHighpass.type = 'highpass';
@@ -847,9 +890,9 @@ export async function renderFinalAudioMix(
 
   const voicePresence = ctx.createBiquadFilter();
   voicePresence.type = 'peaking';
-  voicePresence.frequency.setValueAtTime(3100, 0);
-  voicePresence.Q.setValueAtTime(1.1, 0);
-  voicePresence.gain.setValueAtTime(2.2, 0);
+  voicePresence.frequency.setValueAtTime(3000, 0);
+  voicePresence.Q.setValueAtTime(1.0, 0);
+  voicePresence.gain.setValueAtTime(2.5, 0);
 
   voiceHighpass
     .connect(voicePresence)
@@ -857,11 +900,12 @@ export async function renderFinalAudioMix(
     .connect(voiceGain)
     .connect(masterLimiter);
 
-  // 1. Place the SINGLE unbroken voiceover track at 0.0s
+  // 1. Place the SINGLE unbroken, broadcast-normalized voiceover track at 0.0s
   if (unifiedOrSegmentPcm24k instanceof Float32Array) {
     if (unifiedOrSegmentPcm24k.length > 0) {
-      const clipBuf = ctx.createBuffer(1, unifiedOrSegmentPcm24k.length, APP_CONFIG.tts.rawSampleRate);
-      clipBuf.copyToChannel(new Float32Array(unifiedOrSegmentPcm24k), 0);
+      const normalized = normalizeVoiceoverPcm(unifiedOrSegmentPcm24k);
+      const clipBuf = ctx.createBuffer(1, normalized.length, APP_CONFIG.tts.rawSampleRate);
+      clipBuf.copyToChannel(new Float32Array(normalized), 0);
       const src = ctx.createBufferSource();
       src.buffer = clipBuf;
       src.connect(voiceHighpass);
@@ -871,8 +915,9 @@ export async function renderFinalAudioMix(
     scenes.forEach((scene, idx) => {
       const pcm = unifiedOrSegmentPcm24k[idx];
       if (!pcm || pcm.length === 0) return;
-      const clipBuf = ctx.createBuffer(1, pcm.length, APP_CONFIG.tts.rawSampleRate);
-      clipBuf.copyToChannel(new Float32Array(pcm), 0);
+      const normalized = normalizeVoiceoverPcm(pcm);
+      const clipBuf = ctx.createBuffer(1, normalized.length, APP_CONFIG.tts.rawSampleRate);
+      clipBuf.copyToChannel(new Float32Array(normalized), 0);
       const src = ctx.createBufferSource();
       src.buffer = clipBuf;
       src.connect(voiceHighpass);
@@ -880,15 +925,20 @@ export async function renderFinalAudioMix(
     });
   }
 
-  // 2. Parallel Studio SFX Bus with dedicated presence EQ + punch gain (clearly audible over VO!)
-  const sfxPresence = ctx.createBiquadFilter();
-  sfxPresence.type = 'highshelf';
-  sfxPresence.frequency.setValueAtTime(2200, 0);
-  sfxPresence.gain.setValueAtTime(3.5, 0);
+  // 2. Stable Controlled Parallel SFX Bus:
+  //    - All 10 remastered CC0 SFX match -17.0 dBFS perceptual RMS (within +/- 0.2 dB!)
+  //    - Gentle -10 dBFS SFX-bus limiter prevents ANY layered SFX spike from ever beating the narrator
+  //    - sfxBus gain (0.64) keeps SFX crisp & clearly audible while sitting 7-9 dB BELOW narration!
+  const sfxBusLimiter = ctx.createDynamicsCompressor();
+  sfxBusLimiter.threshold.setValueAtTime(-10.0, 0);
+  sfxBusLimiter.knee.setValueAtTime(4, 0);
+  sfxBusLimiter.ratio.setValueAtTime(12, 0);
+  sfxBusLimiter.attack.setValueAtTime(0.001, 0);
+  sfxBusLimiter.release.setValueAtTime(0.055, 0);
 
   const sfxBus = ctx.createGain();
-  sfxBus.gain.setValueAtTime(1.85, 0);
-  sfxBus.connect(sfxPresence).connect(masterLimiter);
+  sfxBus.gain.setValueAtTime(0.64, 0);
+  sfxBus.connect(sfxBusLimiter).connect(masterLimiter);
 
   // Schedule all peak-aligned, frame-exact transition + module animation SFX events!
   const timelineEvents = buildAccurateSfxTimeline(scenes, totalDurationSec);

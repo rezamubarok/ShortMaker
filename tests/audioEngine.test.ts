@@ -3,6 +3,7 @@ import {
   alignWordsToAudioEnvelope,
   decodePcm16Base64ToFloat32,
   estimatePhoneticWeight,
+  normalizeVoiceoverPcm,
   splitUnifiedPcmIntoSegments,
   trimLeadingTrailingSilence,
 } from '../src/services/audioEngine';
@@ -106,5 +107,25 @@ describe('audioEngine PCM decoding and word alignment', () => {
     const percentLong = estimatePhoneticWeight('40%', 'id');
     expect(currencyLong).toBeGreaterThan(plainShort * 4);
     expect(percentLong).toBeGreaterThan(plainShort * 3);
+  });
+
+  it('normalizes quiet narrator voiceover cleanly to broadcast target RMS without hard clipping', () => {
+    const sr = 24000;
+    const quietVoice = new Float32Array(sr);
+    for (let i = 2000; i < sr - 2000; i++) {
+      quietVoice[i] = Math.sin(i * 0.05) * 0.12;
+    }
+    const norm = normalizeVoiceoverPcm(quietVoice, 0.2);
+    let maxPeak = 0;
+    let sumSq = 0;
+    for (let i = 2000; i < sr - 2000; i++) {
+      const a = Math.abs(norm[i]);
+      if (a > maxPeak) maxPeak = a;
+      sumSq += norm[i] * norm[i];
+    }
+    const rms = Math.sqrt(sumSq / (sr - 4000));
+    expect(rms).toBeGreaterThan(0.17);
+    expect(rms).toBeLessThan(0.24);
+    expect(maxPeak).toBeLessThan(0.98);
   });
 });

@@ -8,16 +8,16 @@ import type { SceneSpec, SfxCue, SfxType, TransitionType } from '../types/motion
  * hits on the EXACT video frame where the animation lands!
  */
 export const SFX_PEAK_OFFSET_SEC: Record<SfxAssetKey, number> = {
-  whoosh: 0.086,
-  whoosh2: 0.098,
-  impact: 0.06,
-  pop: 0.005,
-  tick: 0.003,
-  type_click: 0.004,
+  whoosh: 0.069,
+  whoosh2: 0.089,
+  impact: 0.028,
+  pop: 0.006,
+  tick: 0.004,
+  type_click: 0.005,
   shutter: 0.004,
   marker: 0.012, // Marker sweep should begin audibly right when highlighter starts moving
   chime: 0.042, // Initial attack bloom of chime
-  riser: 1.15, // Climax sits at end of 1.2s riser
+  riser: 1.145, // Climax sits at end of 1.2s riser
 };
 
 export interface ScheduledSfxEvent {
