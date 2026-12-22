@@ -46,6 +46,45 @@ function drawParallaxGhostBackdrop(
   ctx.restore();
 }
 
+function drawAtmosphericEditorialBackdrop(
+  ctx: CanvasRenderingContext2D,
+  scene: SceneSpec,
+  art: ArtDirectionSpec,
+  progress: number,
+  assets: AssetCache
+): void {
+  if (
+    scene.moduleType === 'editorial_cutout_stage' ||
+    scene.moduleType === 'illustrated_story_stage' ||
+    scene.moduleType === 'split_visual_data'
+  ) {
+    return;
+  }
+  const img = assets.images.get(scene.id);
+  if (!img || !img.complete || img.naturalWidth === 0) return;
+
+  const W = STAGE_BOUNDS.width;
+  const H = 1460;
+  const scale = Math.max(W / img.naturalWidth, H / img.naturalHeight) * lerp(1.03, 1.12, progress);
+  const dw = img.naturalWidth * scale;
+  const dh = img.naturalHeight * scale;
+
+  ctx.save();
+  ctx.globalAlpha = art.isDarkTheme ? 0.24 : 0.16;
+  ctx.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
+
+  // Seamless vignette so backdrop melts invisibly into bgBase well above captions
+  ctx.globalAlpha = 1;
+  const vig = ctx.createLinearGradient(0, 0, 0, H);
+  vig.addColorStop(0, hexToRgba(art.palette.bgBase, 0.52));
+  vig.addColorStop(0.42, hexToRgba(art.palette.bgBase, 0.3));
+  vig.addColorStop(0.76, art.palette.bgBase);
+  vig.addColorStop(1, art.palette.bgBase);
+  ctx.fillStyle = vig;
+  ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+}
+
 function drawSingleSceneStage(
   ctx: CanvasRenderingContext2D,
   scene: SceneSpec,
@@ -59,6 +98,7 @@ function drawSingleSceneStage(
   ctx.save();
   // NO harsh rectangular ctx.clip()! Full-bleed continuous stage with generous bottom margin
   // so camera zooms and transitions NEVER razor-slice graphics above subtitles!
+  drawAtmosphericEditorialBackdrop(ctx, scene, art, progress, assets);
   drawParallaxGhostBackdrop(ctx, scene, art, progress);
 
   applyCameraTransform(ctx, scene.camera, progress, scene.durationSec);

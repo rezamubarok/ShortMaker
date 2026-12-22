@@ -313,10 +313,24 @@ export const MODULE_CATALOG: ModuleMeta[] = [
   },
   {
     type: 'editorial_cutout_stage',
-    label: 'AI Editorial Cutout',
+    label: 'AI Die-Cut Sticker',
     category: 'kinetic_hero',
-    bestFor: 'Rich AI-generated sticker/cutout visual with parallax float & animated arrows',
-    payloadHint: '{ stickerTag?, calloutLeft?, calloutRight? } + scene.cutoutPrompt',
+    bestFor: 'Floating transparent AI-generated object/character sticker with white die-cut outline & animated callouts',
+    payloadHint: '{ stickerTag?, calloutLeft?, calloutRight? } + scene.cutoutPrompt (visualImageMode: "cutout_sticker")',
+  },
+  {
+    type: 'illustrated_story_stage',
+    label: 'AI Cinematic Illustration',
+    category: 'kinetic_hero',
+    bestFor: 'Full bespoke AI editorial scene illustration inside animated motion frame with HUD stat badge & glowing callout pointers (ideal for Hooks, storytelling, metaphors)',
+    payloadHint: '{ badgeText?, statValue?, statLabel?, pointerText?, caption? } + scene.cutoutPrompt (visualImageMode: "hero_illustration")',
+  },
+  {
+    type: 'split_visual_data',
+    label: 'AI Visual + Live Data',
+    category: 'kinetic_hero',
+    bestFor: 'Bespoke AI scene illustration on top paired with live animated metric counter & glowing progress/comparison bar underneath',
+    payloadHint: '{ metricValue, metricLabel, barPct: 10..100, barCaption?, status?: "good"|"warn"|"bad" } + scene.cutoutPrompt (visualImageMode: "hero_illustration")',
   },
 ];
 

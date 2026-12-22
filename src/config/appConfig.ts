@@ -79,13 +79,14 @@ export const DURATION_PRESETS: Record<
 
 export const APP_CONFIG = {
   brandName: 'ShortMaker',
-  version: '1.1.0',
+  version: '1.2.0',
   geminiBaseUrl: 'https://generativelanguage.googleapis.com/v1beta',
   models: {
     text: ['gemini-2.5-flash-preview-09-2025', 'gemini-2.5-flash'],
     vision: ['gemini-2.5-flash-preview-09-2025', 'gemini-2.5-flash'],
     tts: ['gemini-2.5-flash-preview-tts'],
     image: ['gemini-2.5-flash-image-preview', 'gemini-2.0-flash-exp-image-generation'],
+    imagenFallback: 'imagen-3.0-generate-002',
   },
   tts: {
     rawSampleRate: 24000,

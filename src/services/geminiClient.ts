@@ -203,3 +203,48 @@ export async function callGeminiJson<T>(
     modelUsed,
   };
 }
+
+/**
+ * Fallback image generation via Imagen 3 (`:predict`) inside Gemini Canvas when
+ * Gemini inline image generation is throttled or unavailable.
+ */
+export async function callImagenPredict(
+  prompt: string,
+  options?: { aspectRatio?: '1:1' | '3:4' | '4:3' | '9:16' | '16:9'; fetchImpl?: typeof fetch; apiKey?: string }
+): Promise<{ base64: string; mimeType: string; modelUsed: string }> {
+  const apiKey = options?.apiKey ?? getActiveGeminiApiKey();
+  const doFetch = options?.fetchImpl ?? fetch;
+  const model = APP_CONFIG.models.imagenFallback;
+  const url = `${APP_CONFIG.geminiBaseUrl}/models/${encodeURIComponent(model)}:predict?key=${encodeURIComponent(apiKey)}`;
+
+  const res = await doFetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      instances: [{ prompt }],
+      parameters: {
+        sampleCount: 1,
+        aspectRatio: options?.aspectRatio ?? '4:3',
+      },
+    }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(`Imagen fallback HTTP ${res.status}: ${errText.slice(0, 160)}`);
+  }
+
+  const json = (await res.json()) as {
+    predictions?: Array<{ bytesBase64Encoded?: string; mimeType?: string }>;
+  };
+  const pred = json.predictions?.[0];
+  if (!pred?.bytesBase64Encoded) {
+    throw new Error('Imagen tidak mengembalikan data gambar.');
+  }
+
+  return {
+    base64: pred.bytesBase64Encoded,
+    mimeType: pred.mimeType || 'image/png',
+    modelUsed: model,
+  };
+}

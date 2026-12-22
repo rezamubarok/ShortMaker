@@ -381,3 +381,323 @@ export const renderEditorialCutoutStage: ModuleRendererFn = ({ ctx, scene, art, 
   drawStickerPill(box.x + 190, box.y + box.h - 62, calloutLeft, art.palette.primary, '#FFFFFF', 0.26);
   drawStickerPill(box.x + box.w - 190, box.y + box.h - 62, calloutRight, art.palette.secondary, '#FFFFFF', 0.34);
 };
+
+/**
+ * Helper to draw an AI-generated editorial image cleanly with object-fit: cover + subtle dolly zoom.
+ */
+function drawCoverImage(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  zoom = 1.04,
+  panX = 0,
+  panY = 0
+): void {
+  const iw = img.naturalWidth || 512;
+  const ih = img.naturalHeight || 512;
+  const baseScale = Math.max(w / iw, h / ih) * zoom;
+  const dw = iw * baseScale;
+  const dh = ih * baseScale;
+  const dx = x + (w - dw) / 2 + panX;
+  const dy = y + (h - dh) / 2 + panY;
+  ctx.drawImage(img, dx, dy, dw, dh);
+}
+
+/**
+ * Flagship Module #43: Full Cinematic AI Illustration Stage with animated dolly-zoom frame,
+ * viewfinder corner brackets, floating HUD stat card, and animated curved callout pointer!
+ */
+export const renderIllustratedStoryStage: ModuleRendererFn = ({
+  ctx,
+  scene,
+  art,
+  progress,
+  timeSec,
+  box,
+  assets,
+}) => {
+  const badgeText = String(scene.moduleData.badgeText || scene.sublabel || 'VISUAL STORY');
+  const statValue = String(scene.moduleData.statValue || '');
+  const statLabel = String(scene.moduleData.statLabel || '');
+  const pointerText = String(scene.moduleData.pointerText || '');
+  const caption = String(scene.moduleData.caption || '');
+
+  const frameP = springPop(clamp(progress / 0.32, 0, 1));
+  const frameX = box.x + 14;
+  const frameY = box.y + 18;
+  const frameW = box.w - 28;
+  const frameH = Math.min(box.h - (caption ? 124 : 52), 680);
+  const cx = frameX + frameW / 2;
+  const cy = frameY + frameH / 2;
+
+  drawStageAura(ctx, cx, cy, 460, art.palette.primary, 0.28);
+
+  // Subtle organic tilt & spring scale on the cinematic artwork frame
+  const tilt = Math.sin(timeSec * 1.4) * 0.012;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(tilt);
+  ctx.scale(0.92 + 0.08 * frameP, 0.92 + 0.08 * frameP);
+  ctx.translate(-cx, -cy);
+
+  // Deep studio drop shadow + glowing rim
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.58)';
+  ctx.shadowBlur = 42;
+  ctx.shadowOffsetY = 20;
+  drawRoundedRect(ctx, frameX, frameY, frameW, frameH, 32);
+  ctx.fillStyle = art.palette.surface;
+  ctx.fill();
+  ctx.restore();
+
+  // Clip artwork cleanly inside rounded frame + animate smooth dolly zoom & parallax
+  ctx.save();
+  drawRoundedRect(ctx, frameX, frameY, frameW, frameH, 32);
+  ctx.clip();
+
+  const img = assets.images.get(scene.id);
+  if (img && img.complete && img.naturalWidth > 0) {
+    const dolly = lerp(1.02, 1.13, easeOutCubic(progress));
+    const panX = lerp(-14, 14, progress);
+    drawCoverImage(ctx, img, frameX, frameY, frameW, frameH, dolly, panX, 0);
+  } else {
+    // Rich gradient editorial fallback if image unavailable
+    const bgG = ctx.createLinearGradient(frameX, frameY, frameX + frameW, frameY + frameH);
+    bgG.addColorStop(0, art.palette.bgSecondary);
+    bgG.addColorStop(1, hexToRgba(art.palette.primary, 0.35));
+    ctx.fillStyle = bgG;
+    ctx.fillRect(frameX, frameY, frameW, frameH);
+    drawVectorIcon(ctx, 'bulb', cx, cy, 150, art, progress);
+  }
+
+  // Subtle bottom cinematic scrim inside artwork so overlaid badges pop crisply
+  const scrim = ctx.createLinearGradient(0, frameY + frameH * 0.55, 0, frameY + frameH);
+  scrim.addColorStop(0, 'rgba(0,0,0,0)');
+  scrim.addColorStop(1, 'rgba(0,0,0,0.58)');
+  ctx.fillStyle = scrim;
+  ctx.fillRect(frameX, frameY + frameH * 0.55, frameW, frameH * 0.45);
+  ctx.restore();
+
+  // Glowing rim border
+  drawRoundedRect(ctx, frameX, frameY, frameW, frameH, 32);
+  ctx.strokeStyle = hexToRgba(art.palette.primary, 0.78);
+  ctx.lineWidth = 4;
+  ctx.stroke();
+
+  // Motion-design corner viewfinder brackets
+  const bLen = 30;
+  const inset = 18;
+  ctx.strokeStyle = hexToRgba('#FFFFFF', 0.65);
+  ctx.lineWidth = 3.5;
+  ctx.lineCap = 'round';
+  const corners = [
+    [frameX + inset, frameY + inset, 1, 1],
+    [frameX + frameW - inset, frameY + inset, -1, 1],
+    [frameX + inset, frameY + frameH - inset, 1, -1],
+    [frameX + frameW - inset, frameY + frameH - inset, -1, -1],
+  ];
+  for (const [bx, by, dx, dy] of corners) {
+    ctx.beginPath();
+    ctx.moveTo(bx, by + dy * bLen);
+    ctx.lineTo(bx, by);
+    ctx.lineTo(bx + dx * bLen, by);
+    ctx.stroke();
+  }
+
+  // Top-left floating badge pill
+  const bp = springPop(clamp((progress - 0.12) / 0.24, 0, 1));
+  if (badgeText && bp > 0.01) {
+    ctx.save();
+    ctx.font = fontSpec(800, 22, art.fonts.mono);
+    const bw = Math.min(340, ctx.measureText(badgeText.toUpperCase()).width + 44);
+    ctx.translate(frameX + 26 + bw / 2, frameY + 46);
+    ctx.scale(bp, bp);
+    drawRoundedRect(ctx, -bw / 2, -22, bw, 44, 999);
+    ctx.fillStyle = 'rgba(7, 11, 20, 0.82)';
+    ctx.fill();
+    ctx.strokeStyle = art.palette.accent;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.fillStyle = art.palette.accent;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(truncateWithEllipsis(ctx, badgeText.toUpperCase(), bw - 26), 0, 1);
+    ctx.restore();
+  }
+
+  // Beat 2: Floating Glass HUD Stat Card overlapping bottom-right corner!
+  if (statValue) {
+    const sp = springPop(clamp((progress - 0.24) / 0.28, 0, 1));
+    ctx.save();
+    const sw = 320;
+    const sh = 122;
+    const sx = frameX + frameW - sw - 22;
+    const sy = frameY + frameH - sh + 22;
+    ctx.translate(sx + sw / 2, sy + sh / 2);
+    ctx.scale(sp, sp);
+    drawGlassPanel(ctx, -sw / 2, -sh / 2, sw, sh, art, {
+      accent: art.palette.accent,
+      radius: 22,
+      alpha: 0.92,
+    });
+    const valSz = fitFontSize(ctx, statValue, 'Outfit', 900, sw - 40, 56, 30);
+    ctx.font = fontSpec(900, valSz, 'Outfit');
+    ctx.fillStyle = art.palette.accent;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(statValue, 0, statLabel ? -14 : 2);
+    if (statLabel) {
+      ctx.fillStyle = art.palette.textPrimary;
+      ctx.font = fontSpec(700, 22, art.fonts.mono);
+      ctx.fillText(truncateWithEllipsis(ctx, statLabel.toUpperCase(), sw - 34), 0, 34);
+    }
+    ctx.restore();
+  }
+
+  // Beat 3: Floating editorial callout tag on bottom-left
+  if (pointerText) {
+    const pp = springPop(clamp((progress - 0.36) / 0.26, 0, 1));
+    ctx.save();
+    ctx.font = fontSpec(800, 25, art.fonts.body);
+    const pw = Math.min(440, ctx.measureText(pointerText).width + 48);
+    const px = frameX + 24;
+    const py = frameY + frameH - 76;
+    ctx.translate(px + pw / 2, py + 26);
+    ctx.scale(pp, pp);
+    drawRoundedRect(ctx, -pw / 2, -26, pw, 52, 16);
+    ctx.fillStyle = art.palette.primary;
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(truncateWithEllipsis(ctx, pointerText, pw - 28), 0, 1);
+    ctx.restore();
+  }
+
+  ctx.restore();
+
+  if (caption) {
+    ctx.save();
+    ctx.fillStyle = art.palette.textPrimary;
+    ctx.font = fontSpec(700, 30, art.fonts.body);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(truncateWithEllipsis(ctx, caption, box.w - 60), cx, frameY + frameH + 62);
+    ctx.restore();
+  }
+};
+
+/**
+ * Flagship Module #44: Split AI Illustration + Live Animated Data Panel!
+ * Upper 58% shows a bespoke AI visual scene; lower 42% shows an animated live counter & glowing meter bar.
+ */
+export const renderSplitVisualData: ModuleRendererFn = ({
+  ctx,
+  scene,
+  art,
+  progress,
+  box,
+  assets,
+}) => {
+  const metricValue = String(scene.moduleData.metricValue || '85%');
+  const metricLabel = String(scene.moduleData.metricLabel || scene.sublabel || 'KEY IMPACT');
+  const barPct = clamp(Number(scene.moduleData.barPct) || 78, 8, 100);
+  const barCaption = String(scene.moduleData.barCaption || '');
+  const status = String(scene.moduleData.status || 'good');
+
+  const barCol =
+    status === 'bad'
+      ? art.palette.danger
+      : status === 'warn'
+        ? art.palette.accent
+        : art.palette.primary;
+
+  const imgX = box.x + 12;
+  const imgY = box.y + 8;
+  const imgW = box.w - 24;
+  const imgH = Math.round(box.h * 0.56);
+
+  const imgP = springPop(clamp(progress / 0.3, 0, 1));
+  drawStageAura(ctx, imgX + imgW / 2, imgY + imgH / 2, 420, barCol, 0.22);
+
+  // Upper AI Illustration Frame
+  ctx.save();
+  ctx.translate(imgX + imgW / 2, imgY + imgH / 2);
+  ctx.scale(0.92 + 0.08 * imgP, 0.92 + 0.08 * imgP);
+  ctx.translate(-(imgX + imgW / 2), -(imgY + imgH / 2));
+
+  ctx.save();
+  drawRoundedRect(ctx, imgX, imgY, imgW, imgH, 28);
+  ctx.clip();
+  const img = assets.images.get(scene.id);
+  if (img && img.complete && img.naturalWidth > 0) {
+    drawCoverImage(ctx, img, imgX, imgY, imgW, imgH, lerp(1.02, 1.12, easeOutCubic(progress)), 0, 0);
+  } else {
+    const g = ctx.createLinearGradient(imgX, imgY, imgX + imgW, imgY + imgH);
+    g.addColorStop(0, art.palette.bgSecondary);
+    g.addColorStop(1, hexToRgba(barCol, 0.32));
+    ctx.fillStyle = g;
+    ctx.fillRect(imgX, imgY, imgW, imgH);
+    drawVectorIcon(ctx, 'chart', imgX + imgW / 2, imgY + imgH / 2, 115, art, progress);
+  }
+  ctx.restore();
+
+  drawRoundedRect(ctx, imgX, imgY, imgW, imgH, 28);
+  ctx.strokeStyle = hexToRgba(barCol, 0.72);
+  ctx.lineWidth = 3.5;
+  ctx.stroke();
+  ctx.restore();
+
+  // Lower Live Data Glass Panel (compact, balanced proportions)
+  const dataY = imgY + imgH + 22;
+  const dataH = Math.min(224, Math.max(196, box.y + box.h - dataY - 18));
+  const dp = springPop(clamp((progress - 0.16) / 0.3, 0, 1));
+  const fillT = easeOutExpo(clamp((progress - 0.22) / 0.52, 0, 1));
+
+  ctx.save();
+  ctx.translate(imgX + imgW / 2, dataY + dataH / 2);
+  ctx.scale(0.94 + 0.06 * dp, 0.94 + 0.06 * dp);
+  ctx.translate(-(imgX + imgW / 2), -(dataY + dataH / 2));
+
+  drawGlassPanel(ctx, imgX, dataY, imgW, dataH, art, { accent: barCol, radius: 26 });
+
+  // Left: Metric Label & Bar Caption | Right: Big Animated Stat
+  ctx.fillStyle = art.palette.textPrimary;
+  ctx.font = fontSpec(800, 34, art.fonts.body);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillText(truncateWithEllipsis(ctx, metricLabel, imgW - 320), imgX + 34, dataY + 30);
+
+  if (barCaption) {
+    ctx.fillStyle = art.palette.textMuted;
+    ctx.font = fontSpec(600, 25, art.fonts.body);
+    ctx.fillText(truncateWithEllipsis(ctx, barCaption, imgW - 320), imgX + 34, dataY + 76);
+  }
+
+  const mvSz = fitFontSize(ctx, metricValue, 'Outfit', 900, 260, 68, 36);
+  ctx.font = fontSpec(900, mvSz, 'Outfit');
+  ctx.fillStyle = barCol;
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'top';
+  ctx.fillText(metricValue, imgX + imgW - 34, dataY + 22);
+
+  // Glowing animated meter bar
+  const trackX = imgX + 34;
+  const trackY = dataY + dataH - 68;
+  const trackW = imgW - 68;
+  const trackH = 34;
+  drawRoundedRect(ctx, trackX, trackY, trackW, trackH, 14);
+  ctx.fillStyle = hexToRgba(art.palette.textPrimary, 0.12);
+  ctx.fill();
+
+  const fillW = Math.max(28, (trackW * barPct * fillT) / 100);
+  ctx.shadowColor = hexToRgba(barCol, 0.45);
+  ctx.shadowBlur = 18;
+  drawRoundedRect(ctx, trackX, trackY, fillW, trackH, 14);
+  ctx.fillStyle = barCol;
+  ctx.fill();
+  ctx.restore();
+};

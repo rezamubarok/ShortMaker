@@ -23,8 +23,8 @@ export function createInitialPipelineStages(): PipelineStageState[] {
     { id: 'script', label: '1. Scriptwriter & Tone (ID/EN)', status: 'pending' },
     { id: 'art_direction', label: '2. Art Director & Anti-Repetition', status: 'pending' },
     { id: 'audio_sync', label: '3. Audio-First TTS & Word Sync', status: 'pending' },
-    { id: 'choreography', label: '4. Motion Choreographer (42+ Modul)', status: 'pending' },
-    { id: 'cutouts', label: '5. Visual Assets & SFX Mix', status: 'pending' },
+    { id: 'choreography', label: '4. Motion Choreographer (44 Modul)', status: 'pending' },
+    { id: 'cutouts', label: '5. Generate Ilustrasi Visual AI & SFX Mix', status: 'pending' },
     { id: 'qa_critic', label: '6. 3-Layer Auto-QA & Vision Critic', status: 'pending' },
   ];
 }
@@ -135,13 +135,13 @@ export async function runAutoPilotPipeline(
   const uniqueMods = new Set(rawScenes.map((s) => s.moduleType)).size;
   updateStage('choreography', 'done', `${uniqueMods} modul unik lintas ${rawScenes.length} adegan`);
 
-  // STAGE 5: Optional Cutouts + Broadcast SFX Mix (No BGM)
-  updateStage('cutouts', 'running', 'Merender aset editorial & mixing SFX prosedural...');
+  // STAGE 5: Bespoke AI Illustrations / Die-Cut Stickers + Broadcast SFX Mix (No BGM)
+  updateStage('cutouts', 'running', 'Menyiapkan ilustrasi visual AI untuk tiap adegan...');
   const cutoutRes = await populateOptionalCutouts(rawScenes, artDirection, (done, total) => {
-    updateStage('cutouts', 'running', `Generate ilustrasi cutout ${done}/${total}...`);
+    updateStage('cutouts', 'running', `Generate ilustrasi visual AI ${done}/${total}...`);
   });
   if (cutoutRes.generatedCount > 0) {
-    modelLog.push(`cutout:${cutoutRes.modelUsed}`);
+    modelLog.push(`visuals:${cutoutRes.modelUsed}x${cutoutRes.generatedCount}`);
   }
 
   const segmentPcms = audioSynth.segments.map((s) => s.pcm24k);
@@ -226,7 +226,7 @@ export async function runAutoPilotPipeline(
     'cutouts',
     'done',
     cutoutRes.generatedCount > 0
-      ? `${cutoutRes.generatedCount} cutout AI + SFX ter-mix`
+      ? `${cutoutRes.generatedCount}/${cutoutRes.attemptedCount} ilustrasi visual AI (${cutoutRes.modelUsed}) + SFX`
       : 'Pure vector + SFX prosedural ter-mix'
   );
 
@@ -243,11 +243,22 @@ export async function executeSceneRemodel(
 ): Promise<{ project: ShortMakerProject; assets: AssetCache }> {
   const { updatedScene, modelUsed } = await remodelSingleScene(project, sceneIndex, instruction);
 
-  if (updatedScene.moduleType === 'editorial_cutout_stage' && updatedScene.cutoutPrompt) {
-    const res = await generateSingleCutoutImage(updatedScene.cutoutPrompt, project.artDirection);
+  if (updatedScene.cutoutPrompt) {
+    const mode =
+      updatedScene.visualImageMode ??
+      (updatedScene.moduleType === 'editorial_cutout_stage'
+        ? 'cutout_sticker'
+        : updatedScene.moduleType === 'illustrated_story_stage' ||
+            updatedScene.moduleType === 'split_visual_data'
+          ? 'hero_illustration'
+          : 'editorial_backdrop');
+    const res = await generateSingleCutoutImage(updatedScene.cutoutPrompt, project.artDirection, mode);
     if (res.dataUrl) {
       updatedScene.cutoutImageDataUrl = res.dataUrl;
-    } else {
+    } else if (
+      updatedScene.moduleType === 'editorial_cutout_stage' ||
+      updatedScene.moduleType === 'illustrated_story_stage'
+    ) {
       updatedScene.moduleType = 'stat_spotlight_ring';
       updatedScene.moduleData = {
         bigValue: updatedScene.headline.slice(0, 14),

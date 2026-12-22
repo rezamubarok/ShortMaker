@@ -103,13 +103,15 @@ export type ModuleType =
   | 'character_vs_character'
   | 'character_with_prop'
   | 'crowd_silhouette_ratio'
-  // 8. Kinetic Typography & Hero Visuals (6)
+  // 8. Kinetic Typography & Hero Visuals (8)
   | 'kinetic_slam_headline'
   | 'word_wheel_morph'
   | 'stat_spotlight_ring'
   | 'checklist_stamp'
   | 'ai_svg_hero_stage'
-  | 'editorial_cutout_stage';
+  | 'editorial_cutout_stage'
+  | 'illustrated_story_stage'
+  | 'split_visual_data';
 
 export interface ArtDirectionSpec {
   styleFamily: StyleFamilyId;
@@ -213,6 +215,7 @@ export interface SceneSpec {
   moduleData: Record<string, unknown>;
   customSvg?: CustomSvgSpec;
   cutoutPrompt?: string;
+  visualImageMode?: 'cutout_sticker' | 'hero_illustration' | 'editorial_backdrop';
   cutoutImageDataUrl?: string;
   camera: CameraRigSpec;
   transitionIn: TransitionType;

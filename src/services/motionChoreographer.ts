@@ -39,6 +39,7 @@ interface RawChoreoScene {
   moduleData: Record<string, unknown>;
   customSvg?: CustomSvgSpec;
   cutoutPrompt?: string;
+  visualImageMode?: 'cutout_sticker' | 'hero_illustration' | 'editorial_backdrop';
   camera?: Partial<CameraRigSpec>;
   transitionIn?: string;
   sfxCues?: SfxCue[];
@@ -160,6 +161,27 @@ function sanitizeScene(
           }))
       : defaultSfxForModule(mod);
 
+  const isVisualHeroMod =
+    mod === 'editorial_cutout_stage' ||
+    mod === 'illustrated_story_stage' ||
+    mod === 'split_visual_data';
+
+  const inferredMode: SceneSpec['visualImageMode'] =
+    raw?.visualImageMode ??
+    (mod === 'editorial_cutout_stage'
+      ? 'cutout_sticker'
+      : mod === 'illustrated_story_stage' || mod === 'split_visual_data'
+        ? 'hero_illustration'
+        : raw?.cutoutPrompt
+          ? 'editorial_backdrop'
+          : undefined);
+
+  const cutoutPrompt = raw?.cutoutPrompt
+    ? String(raw.cutoutPrompt).slice(0, 220)
+    : isVisualHeroMod
+      ? `Editorial cinematic visual depicting ${draft.visualIntent || draft.narration}`.slice(0, 220)
+      : undefined;
+
   return {
     id: `scene-${idx + 1}-${Date.now().toString(36).slice(-4)}`,
     index: idx,
@@ -175,10 +197,8 @@ function sanitizeScene(
     moduleData:
       raw?.moduleData && typeof raw.moduleData === 'object' ? raw.moduleData : {},
     customSvg: mod === 'ai_svg_hero_stage' ? raw?.customSvg : undefined,
-    cutoutPrompt:
-      mod === 'editorial_cutout_stage' && raw?.cutoutPrompt
-        ? String(raw.cutoutPrompt).slice(0, 160)
-        : undefined,
+    cutoutPrompt,
+    visualImageMode: cutoutPrompt ? inferredMode : undefined,
     camera: normalizeCamera(raw?.camera, idx),
     transitionIn,
     sfxCues: validSfx,
@@ -215,31 +235,35 @@ VIDEO CONTEXT:
 AUDIO-LOCKED SEGMENTS:
 ${JSON.stringify(segmentsSummary, null, 2)}
 
-COMPLETE 42-MODULE MOTION GRAPHICS LIBRARY (pick the most accurate visual metaphor for each beat!):
+COMPLETE 44-MODULE MOTION GRAPHICS LIBRARY (pick the most vivid visual metaphor for each beat!):
 ${catalogPrompt}
 
-STRICT ANTI-PPT & QUALITY RULES:
-1. ZERO consecutive identical moduleType. Maximize visual variety across the video (mix charts, diagrams, characters, UI/editorial mockups, comparisons, kinetic hero, AI SVG, and optionally 1-2 editorial_cutout_stage).
-2. ACCURACY FIRST: Every number, chart label, comparison side, timeline event, and character mood in moduleData MUST directly match what the narration says in that exact segment! Never use generic placeholder text like "Item 1", "Feature A", or "Lorem".
-3. SHORT CRISP LABELS: Keep "headline" punchy (2–5 words max, NO trailing period!). Remember Bold Karaoke Captions already sit at the bottom — the upper 65% stage is for VISUAL STORYTELLING, not walls of text.
-4. If you choose "ai_svg_hero_stage", provide a clean "customSvg" object with viewBoxWidth: 400, viewBoxHeight: 400, and 4–9 geometric primitives (path/circle/rect/line/polygon) using semantic fill/stroke tokens ("primary", "secondary", "accent", "text", "surface") and drawOrder 0..1.
-5. If you choose "editorial_cutout_stage" (at most 1–2 scenes in the video!), include a vivid English "cutoutPrompt" describing a single iconic physical object/subject to illustrate (no text in image).
+STRICT VISUAL EXCELLENCE & ANTI-PPT RULES:
+1. RICH AI VISUAL STORYTELLING (CRITICAL!): Viewers scroll past plain text/boxy charts. You MUST weave bespoke AI illustrations into 60–80% of the video (4–6 scenes total!):
+   - Scene #0 (HOOK) MUST use "illustrated_story_stage" or "editorial_cutout_stage" with a jaw-dropping visual metaphor so the very first second stops the scroll!
+   - Use "illustrated_story_stage" (cinematic artwork + floating HUD stat badge & callout tag), "split_visual_data" (artwork on top + live animated metric/progress bar below), and "editorial_cutout_stage" (die-cut sticker cutout + animated tags) generously across storytelling/metaphor/payoff scenes!
+   - Alternate them with crisp high-impact data/comparison/editorial modules (bar_race, line_trend, candlestick_chart, versus_slam, newspaper_highlighter, anatomy_spotlight, isometric_stack, flowchart_network, big_counter, timeline_vertical). You may ALSO attach an optional "cutoutPrompt" with visualImageMode: "editorial_backdrop" to 1–2 data scenes for subtle atmospheric illustration depth!
+2. ZERO consecutive identical moduleType. Maximize visual variety.
+3. ACCURACY FIRST: Every number, chart label, comparison side, timeline event, and visual illustration prompt MUST directly depict what the narration says in that exact segment! Never use generic placeholder text.
+4. SHORT CRISP LABELS: Keep "headline" ultra-punchy (2–4 words max, NO trailing period!). Bold Karaoke Captions already sit at the bottom.
+5. Whenever you include "cutoutPrompt", write a vivid, concrete ENGLISH visual art direction prompt describing the exact object, character action, scene metaphor, and lighting (ZERO text/words inside the image!).
 6. Vary "transitionIn" from: ${VALID_TRANSITIONS.join(', ')}.
-7. Vary camera zooms/pans gently (zoomStart/End between 0.97 and 1.12) so the world breathes and pushes into subjects dynamically.
+7. Vary camera zooms/pans gently (zoomStart/End between 0.98 and 1.09) so the world feels alive without clipping.
 
 Return ONLY valid JSON:
 {
   "scenes": [
     {
       "index": 0,
-      "moduleType": "one of the 42 module types",
-      "headline": "2-5 punchy words",
-      "sublabel": "Optional 2-4 word tag",
+      "moduleType": "one of the 44 module types",
+      "headline": "2-4 punchy words",
+      "sublabel": "Optional 2-3 word tag",
       "highlightWord": "Optional single word from headline",
       "moduleData": { ... exact schema matching the chosen moduleType ... },
       "customSvg": { ... ONLY when moduleType === "ai_svg_hero_stage" ... },
-      "cutoutPrompt": "ONLY when moduleType === editorial_cutout_stage",
-      "camera": { "zoomStart": 1.0, "zoomEnd": 1.07, "panXStart": -12, "panXEnd": 12, "panYStart": 6, "panYEnd": -6, "tiltDeg": 0.6, "punchAtBeat": 0.2 },
+      "cutoutPrompt": "Vivid English visual scene/object description (NO text in image!) — include on 4-6 scenes!",
+      "visualImageMode": "hero_illustration | cutout_sticker | editorial_backdrop",
+      "camera": { "zoomStart": 1.0, "zoomEnd": 1.06, "panXStart": -10, "panXEnd": 10, "panYStart": 4, "panYEnd": -4, "tiltDeg": 0.5, "punchAtBeat": 0.2 },
       "transitionIn": "whip_left",
       "sfxCues": [{ "offsetRatio": 0.15, "type": "pop", "gain": 0.3 }]
     }
@@ -262,6 +286,53 @@ Return ONLY valid JSON:
     scenes.push(
       sanitizeScene(rawByIdx.get(i), i, plan, audioSegments[i], artDirection, prevMod)
     );
+  }
+
+  // Guarantee visual richness: ensure at least the Hook (#0) and >= 50% of scenes carry AI illustrations!
+  const withVisualCount = scenes.filter((s) => Boolean(s.cutoutPrompt)).length;
+  if (scenes[0] && !scenes[0].cutoutPrompt) {
+    scenes[0].moduleType = 'illustrated_story_stage';
+    scenes[0].visualImageMode = 'hero_illustration';
+    scenes[0].cutoutPrompt = `Dramatic cinematic editorial illustration representing: ${plan.segments[0].visualIntent || plan.segments[0].narration}`;
+    scenes[0].moduleData = {
+      badgeText: scenes[0].sublabel || 'WATCH THIS',
+      statValue: plan.segments[0].keyFactOrNumber || '',
+      statLabel: scenes[0].headline,
+      pointerText: scenes[0].headline,
+    };
+  }
+  if (withVisualCount < Math.min(4, Math.ceil(scenes.length * 0.6))) {
+    for (let i = 1; i < scenes.length; i++) {
+      const curCount = scenes.filter((s) => Boolean(s.cutoutPrompt)).length;
+      if (curCount >= Math.min(5, Math.ceil(scenes.length * 0.65))) break;
+      if (!scenes[i].cutoutPrompt && i % 2 === 0) {
+        const seg = plan.segments[i];
+        scenes[i].cutoutPrompt = `Editorial motion-graphics scene illustration depicting: ${seg.visualIntent || seg.narration}`;
+        if (
+          scenes[i].moduleType === 'kinetic_slam_headline' ||
+          scenes[i].moduleType === 'stat_spotlight_ring' ||
+          scenes[i].moduleType === 'quote_manifesto'
+        ) {
+          scenes[i].moduleType = i % 4 === 0 ? 'split_visual_data' : 'illustrated_story_stage';
+          scenes[i].visualImageMode = 'hero_illustration';
+          scenes[i].moduleData =
+            scenes[i].moduleType === 'split_visual_data'
+              ? {
+                  metricValue: seg.keyFactOrNumber || scenes[i].headline.slice(0, 10),
+                  metricLabel: scenes[i].headline,
+                  barPct: 78,
+                  barCaption: scenes[i].sublabel || 'KEY INSIGHT',
+                }
+              : {
+                  badgeText: scenes[i].sublabel || 'VISUAL STORY',
+                  statValue: seg.keyFactOrNumber || '',
+                  pointerText: scenes[i].headline,
+                };
+        } else {
+          scenes[i].visualImageMode = 'editorial_backdrop';
+        }
+      }
+    }
   }
 
   return { scenes, modelUsed };
@@ -337,12 +408,23 @@ Return ONLY valid JSON for the single remodeled scene:
     moduleData:
       result.moduleData && typeof result.moduleData === 'object' ? result.moduleData : {},
     customSvg: nextModule === 'ai_svg_hero_stage' ? result.customSvg : undefined,
-    cutoutPrompt:
-      nextModule === 'editorial_cutout_stage' && result.cutoutPrompt
-        ? String(result.cutoutPrompt).slice(0, 160)
+    cutoutPrompt: result.cutoutPrompt
+      ? String(result.cutoutPrompt).slice(0, 220)
+      : nextModule === 'editorial_cutout_stage' ||
+          nextModule === 'illustrated_story_stage' ||
+          nextModule === 'split_visual_data'
+        ? `Cinematic editorial illustration depicting: ${userInstruction?.trim() || target.narration}`.slice(0, 220)
         : undefined,
-    cutoutImageDataUrl:
-      nextModule === 'editorial_cutout_stage' ? undefined : undefined,
+    visualImageMode:
+      result.visualImageMode ??
+      (nextModule === 'editorial_cutout_stage'
+        ? 'cutout_sticker'
+        : nextModule === 'illustrated_story_stage' || nextModule === 'split_visual_data'
+          ? 'hero_illustration'
+          : result.cutoutPrompt
+            ? 'editorial_backdrop'
+            : undefined),
+    cutoutImageDataUrl: undefined,
     camera: normalizeCamera(result.camera, sceneIndex + 1),
     transitionIn:
       rawTrans && VALID_TRANSITIONS.includes(rawTrans) ? rawTrans : target.transitionIn,

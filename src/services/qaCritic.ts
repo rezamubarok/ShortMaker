@@ -143,15 +143,18 @@ export function runMechanicalQaValidator(
       fixes.push(`Scene ${idx + 1}: injected continuous camera drift (anti-static hold)`);
     }
 
-    // 7. Ensure editorial_cutout_stage has an image; otherwise downgrade cleanly
-    if (s.moduleType === 'editorial_cutout_stage' && !s.cutoutImageDataUrl) {
+    // 7. Ensure dedicated AI image stages have an image; otherwise downgrade cleanly
+    if (
+      (s.moduleType === 'editorial_cutout_stage' || s.moduleType === 'illustrated_story_stage') &&
+      !s.cutoutImageDataUrl
+    ) {
       s.moduleType = 'stat_spotlight_ring';
       s.moduleData = {
         bigValue: s.headline.slice(0, 14),
         label: s.sublabel || s.narration.slice(0, 44),
         orbitTags: ['KEY POINT', 'VISUAL', 'FOCUS'],
       };
-      fixes.push(`Scene ${idx + 1}: fallback from missing cutout image to stat_spotlight_ring`);
+      fixes.push(`Scene ${idx + 1}: fallback from missing visual image to stat_spotlight_ring`);
     }
 
     return s;
