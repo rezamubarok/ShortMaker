@@ -31,7 +31,7 @@ describe('Gemini Canvas thin loader and dist build artifacts', () => {
     }
   });
 
-  it('bundles all 10 mastered CC0 studio SFX MP3s in public/sfx and dist/sfx', () => {
+  it('bundles all 9 mastered CC0 studio SFX MP3s (without annoying chime) in public/sfx and dist/sfx', () => {
     const required = [
       'whoosh.mp3',
       'whoosh2.mp3',
@@ -40,7 +40,6 @@ describe('Gemini Canvas thin loader and dist build artifacts', () => {
       'tick.mp3',
       'impact.mp3',
       'riser.mp3',
-      'chime.mp3',
       'shutter.mp3',
       'marker.mp3',
     ];

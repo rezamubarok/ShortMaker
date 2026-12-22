@@ -1,5 +1,5 @@
 (function () {
-  var tag = 'v1.9.1';
+  var tag = 'v1.9.2';
   var repo = 'rezamubarok/ShortMaker';
   var primaryBase = 'https://rezamubarok.github.io/ShortMaker/dist';
   var fallbackBase = 'https://cdn.jsdelivr.net/gh/' + repo + '@' + tag + '/dist';

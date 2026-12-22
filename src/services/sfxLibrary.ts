@@ -2,7 +2,7 @@ import { APP_CONFIG, isLocalDevHost } from '../config/appConfig';
 import type { SfxType } from '../types/motion';
 import { INLINE_SFX_MP3_BASE64 } from './sfxInlineData';
 
-export type SfxAssetKey = SfxType | 'whoosh2';
+export type SfxAssetKey = Exclude<SfxType, 'chime'> | 'whoosh2';
 
 export const SFX_ASSET_KEYS: readonly SfxAssetKey[] = [
   'whoosh',
@@ -12,7 +12,6 @@ export const SFX_ASSET_KEYS: readonly SfxAssetKey[] = [
   'tick',
   'impact',
   'riser',
-  'chime',
   'shutter',
   'marker',
 ] as const;

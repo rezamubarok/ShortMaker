@@ -729,20 +729,18 @@ function scheduleProceduralSfx(
     return;
   }
 
-  // chime
-  const freqs = [880, 1318.5];
-  freqs.forEach((f, idx) => {
-    const osc = ctx.createOscillator();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(f, t + idx * 0.05);
-    const amp = ctx.createGain();
-    amp.gain.setValueAtTime(0.001, t + idx * 0.05);
-    amp.gain.linearRampToValueAtTime(g * 0.24, t + idx * 0.05 + 0.015);
-    amp.gain.exponentialRampToValueAtTime(0.001, t + idx * 0.05 + 0.32);
-    osc.connect(amp).connect(dest);
-    osc.start(t + idx * 0.05);
-    osc.stop(t + idx * 0.05 + 0.34);
-  });
+  // default fallback: soft pop (chime bell removed!)
+  const osc = ctx.createOscillator();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(300, t);
+  osc.frequency.exponentialRampToValueAtTime(720, t + 0.05);
+  const amp = ctx.createGain();
+  amp.gain.setValueAtTime(0.001, t);
+  amp.gain.linearRampToValueAtTime(g * 0.32, t + 0.01);
+  amp.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+  osc.connect(amp).connect(dest);
+  osc.start(t);
+  osc.stop(t + 0.11);
 }
 
 /**
@@ -794,7 +792,7 @@ const STUDIO_SFX_LEVELS: Record<SfxType, number> = {
   pop: 0.85,
   type_click: 0.88,
   tick: 0.78,
-  chime: 0.42,
+  chime: 0, // Disabled permanently
   shutter: 0.84,
   marker: 0.76,
   riser: 0.68,
@@ -811,6 +809,7 @@ function scheduleStudioOrFallbackSfx(
   preferredAssetKey?: SfxAssetKey,
   bufferOffsetSec = 0
 ): void {
+  if (type === 'chime') return; // Chime ("ting-tung") disabled permanently!
   const t = Math.max(0.005, playStartSec);
   const key: SfxAssetKey =
     preferredAssetKey && studioBuffers.has(preferredAssetKey)

@@ -79,7 +79,7 @@ export const DURATION_PRESETS: Record<
 
 export const APP_CONFIG = {
   brandName: 'ShortMaker',
-  version: '1.9.1',
+  version: '1.9.2',
   geminiBaseUrl: 'https://generativelanguage.googleapis.com/v1beta',
   models: {
     text: ['gemini-2.5-flash-preview-09-2025', 'gemini-2.5-flash'],

@@ -16,7 +16,6 @@ export const SFX_PEAK_OFFSET_SEC: Record<SfxAssetKey, number> = {
   type_click: 0.005,
   shutter: 0.004,
   marker: 0.012, // Marker sweep should begin audibly right when highlighter starts moving
-  chime: 0.042, // Initial attack bloom of chime
   riser: 1.145, // Climax sits at end of 1.2s riser
 };
 
@@ -72,7 +71,7 @@ export function deriveModuleSfxCues(scene: SceneSpec): SfxCue[] {
       for (let i = 0; i < count; i++) {
         cues.push(cue(0.05 + i * 0.08, i === 0 ? 'pop' : 'tick', i === 0 ? 0.34 : 0.28));
       }
-      cues.push(cue(Math.min(0.84, 0.42 + (count - 1) * 0.07), 'chime', 0.32));
+      cues.push(cue(Math.min(0.84, 0.42 + (count - 1) * 0.07), 'pop', 0.32));
       break;
     }
 
@@ -83,8 +82,7 @@ export function deriveModuleSfxCues(scene: SceneSpec): SfxCue[] {
       for (let i = 0; i < ticks; i++) {
         cues.push(cue(0.12 + i * 0.13, 'tick', 0.26));
       }
-      cues.push(cue(0.49, 'pop', 0.38)); // Peak callout pill springPop
-      cues.push(cue(0.67, 'chime', 0.32)); // Trend line reaches apex
+      cues.push(cue(0.49, 'pop', 0.36)); // Peak callout pill springPop
       break;
     }
 
@@ -93,7 +91,7 @@ export function deriveModuleSfxCues(scene: SceneSpec): SfxCue[] {
       cues.push(cue(0.14, 'tick', 0.25));
       cues.push(cue(0.32, 'tick', 0.26));
       cues.push(cue(0.48, 'tick', 0.28));
-      cues.push(cue(0.61, 'chime', 0.38)); // Arc settles at target %
+      cues.push(cue(0.61, 'pop', 0.34)); // Arc settles at target %
       break;
     }
 
@@ -103,9 +101,10 @@ export function deriveModuleSfxCues(scene: SceneSpec): SfxCue[] {
       cues.push(cue(0.2, 'tick', 0.27));
       cues.push(cue(0.3, 'tick', 0.28));
       if (d.deltaText) {
-        cues.push(cue(0.42, 'pop', 0.4)); // Exact delta badge pop-in
+        cues.push(cue(0.42, 'pop', 0.38)); // Exact delta badge pop-in
+      } else {
+        cues.push(cue(0.62, 'pop', 0.35)); // Final hero number lock
       }
-      cues.push(cue(0.62, 'chime', 0.38)); // Final hero number lock
       break;
     }
 
@@ -123,8 +122,7 @@ export function deriveModuleSfxCues(scene: SceneSpec): SfxCue[] {
       // stagger(progress, idx, 0.10, 0.34)
       const count = arrLen(d.stages, 4, 5);
       for (let i = 0; i < count; i++) {
-        const isLast = i === count - 1;
-        cues.push(cue(0.05 + i * 0.1, isLast ? 'chime' : 'pop', isLast ? 0.38 : 0.33));
+        cues.push(cue(0.05 + i * 0.1, 'pop', 0.33));
       }
       break;
     }
@@ -135,7 +133,7 @@ export function deriveModuleSfxCues(scene: SceneSpec): SfxCue[] {
       const count = dots.length > 0 ? dots.length : 3;
       for (let i = 0; i < count; i++) {
         const isHero = dots[i]?.hero || i === count - 1;
-        cues.push(cue(0.06 + i * 0.12, isHero ? 'chime' : 'pop', isHero ? 0.4 : 0.31));
+        cues.push(cue(0.06 + i * 0.12, isHero ? 'pop' : 'tick', isHero ? 0.36 : 0.3));
       }
       break;
     }
@@ -150,7 +148,7 @@ export function deriveModuleSfxCues(scene: SceneSpec): SfxCue[] {
       for (let i = 0; i < count; i += step) {
         cues.push(cue(0.05 + i * 0.06, 'tick', 0.3));
       }
-      cues.push(cue(Math.min(0.88, 0.08 + (count - 1) * 0.06), 'chime', 0.36));
+      cues.push(cue(Math.min(0.88, 0.08 + (count - 1) * 0.06), 'pop', 0.34));
       break;
     }
 
@@ -159,7 +157,7 @@ export function deriveModuleSfxCues(scene: SceneSpec): SfxCue[] {
       const count = arrLen(d.targets, 3, 4);
       cues.push(cue(0.05, 'pop', 0.36));
       for (let i = 0; i < count; i++) {
-        cues.push(cue(0.22 + i * 0.09, i === count - 1 ? 'chime' : 'pop', 0.33));
+        cues.push(cue(0.22 + i * 0.09, 'pop', 0.33));
       }
       break;
     }
@@ -168,8 +166,7 @@ export function deriveModuleSfxCues(scene: SceneSpec): SfxCue[] {
       // p1: 0.00..0.28, p2: 0.18..0.46, p3 HUGE RESULT CARD: 0.40..0.74
       cues.push(cue(0.06, 'pop', 0.34));
       cues.push(cue(0.21, 'pop', 0.36));
-      cues.push(cue(0.44, 'impact', 0.46)); // Big result card slam!
-      cues.push(cue(0.47, 'chime', 0.38));
+      cues.push(cue(0.44, 'impact', 0.42)); // Big result card slam!
       break;
     }
 
@@ -177,8 +174,7 @@ export function deriveModuleSfxCues(scene: SceneSpec): SfxCue[] {
       // sweepAll runs 0.06..0.62
       cues.push(cue(0.14, 'tick', 0.28));
       cues.push(cue(0.32, 'tick', 0.28));
-      cues.push(cue(0.48, 'pop', 0.34));
-      cues.push(cue(0.62, 'chime', 0.36));
+      cues.push(cue(0.56, 'pop', 0.34));
       break;
     }
 
@@ -188,9 +184,9 @@ export function deriveModuleSfxCues(scene: SceneSpec): SfxCue[] {
     case 'versus_slam': {
       // Left card: 0.00..0.28, Right card: 0.14..0.42, Center VS badge: 0.22..0.48
       cues.push(cue(0.05, 'whoosh', 0.34));
-      cues.push(cue(0.18, 'impact', 0.42)); // Right card slams in
-      cues.push(cue(0.27, 'impact', 0.46)); // VS badge slams dead-center!
-      cues.push(cue(0.54, 'chime', 0.34)); // Winner emphasis
+      cues.push(cue(0.18, 'impact', 0.4)); // Right card slams in
+      cues.push(cue(0.27, 'impact', 0.42)); // VS badge slams dead-center!
+      cues.push(cue(0.54, 'pop', 0.34)); // Winner badge pop
       break;
     }
 
@@ -216,22 +212,20 @@ export function deriveModuleSfxCues(scene: SceneSpec): SfxCue[] {
       // Beam tilts 0.14..0.66
       cues.push(cue(0.19, 'whoosh', 0.34)); // Scale beam tips
       cues.push(cue(0.55, 'impact', 0.38)); // Heavier pan settles
-      cues.push(cue(0.6, 'chime', 0.32));
       break;
     }
 
     case 'before_after_slider': {
       // Divider wipes 0.14..0.70, peak velocity right at 0.42!
-      cues.push(cue(0.42, 'whoosh', 0.44)); // Exact wipe swoosh mid-sweep!
-      cues.push(cue(0.68, 'chime', 0.38)); // AFTER transformation locked in
+      cues.push(cue(0.42, 'whoosh', 0.42)); // Exact wipe swoosh mid-sweep!
+      cues.push(cue(0.68, 'pop', 0.34)); // AFTER transformation locked in
       break;
     }
 
     case 'venn_orbit': {
       // Circles converge 0.08..0.56, center sweet-spot badge pops at 0.44
       cues.push(cue(0.18, 'whoosh', 0.3));
-      cues.push(cue(0.46, 'pop', 0.42)); // Center overlap badge pop
-      cues.push(cue(0.5, 'chime', 0.36));
+      cues.push(cue(0.46, 'pop', 0.38)); // Center overlap badge pop
       break;
     }
 
@@ -243,8 +237,7 @@ export function deriveModuleSfxCues(scene: SceneSpec): SfxCue[] {
       const nodes = Array.isArray(d.nodes) ? (d.nodes as Array<{ accent?: boolean }>).slice(0, 5) : [];
       const count = nodes.length > 0 ? nodes.length : 4;
       for (let i = 0; i < count; i++) {
-        const isAccent = nodes[i]?.accent || i === count - 1;
-        cues.push(cue(0.05 + i * 0.1, isAccent ? 'chime' : 'pop', isAccent ? 0.38 : 0.33));
+        cues.push(cue(0.05 + i * 0.1, 'pop', 0.33));
       }
       break;
     }
@@ -270,9 +263,9 @@ export function deriveModuleSfxCues(scene: SceneSpec): SfxCue[] {
 
     case 'geo_radar_ping': {
       // Radar sonar pings across scene
-      cues.push(cue(0.14, 'tick', 0.34));
-      cues.push(cue(0.42, 'chime', 0.34));
-      cues.push(cue(0.72, 'tick', 0.32));
+      cues.push(cue(0.14, 'tick', 0.32));
+      cues.push(cue(0.42, 'pop', 0.32));
+      cues.push(cue(0.72, 'tick', 0.3));
       break;
     }
 
@@ -280,8 +273,7 @@ export function deriveModuleSfxCues(scene: SceneSpec): SfxCue[] {
       // Tiers stack bottom-to-top: stagger(progress, revIdx, 0.12, 0.30)
       const count = arrLen(d.tiers, 4, 4);
       for (let rev = 0; rev < count; rev++) {
-        const isApex = rev === count - 1;
-        cues.push(cue(0.05 + rev * 0.12, isApex ? 'chime' : 'pop', isApex ? 0.4 : 0.34));
+        cues.push(cue(0.05 + rev * 0.12, 'pop', rev === count - 1 ? 0.38 : 0.33));
       }
       break;
     }
@@ -295,8 +287,7 @@ export function deriveModuleSfxCues(scene: SceneSpec): SfxCue[] {
       for (let i = 0; i < count; i++) {
         cues.push(cue(0.15 + i * 0.12, 'pop', 0.32));
       }
-      cues.push(cue(0.62, 'type_click', 0.44)); // Exact tap ripple frame!
-      cues.push(cue(0.65, 'chime', 0.36));
+      cues.push(cue(0.62, 'type_click', 0.42)); // Exact tap ripple frame!
       break;
     }
 
@@ -313,7 +304,7 @@ export function deriveModuleSfxCues(scene: SceneSpec): SfxCue[] {
       // Message bubbles pop at stagger(progress, idx, 0.14, 0.30)
       const count = arrLen(d.messages, 3, 4);
       for (let i = 0; i < count; i++) {
-        cues.push(cue(0.05 + i * 0.14, 'pop', 0.38)); // Crisp chat bloop per bubble
+        cues.push(cue(0.05 + i * 0.14, 'pop', 0.36)); // Crisp chat bloop per bubble
       }
       break;
     }
@@ -332,8 +323,7 @@ export function deriveModuleSfxCues(scene: SceneSpec): SfxCue[] {
 
     case 'social_alert_card': {
       // Card springs in 0.00..0.34
-      cues.push(cue(0.07, 'pop', 0.4));
-      cues.push(cue(0.26, 'chime', 0.34));
+      cues.push(cue(0.07, 'pop', 0.38));
       break;
     }
 
@@ -344,7 +334,7 @@ export function deriveModuleSfxCues(scene: SceneSpec): SfxCue[] {
       for (let i = 0; i < maxClicks; i++) {
         cues.push(cue(0.06 + i * 0.11, 'type_click', 0.35));
       }
-      cues.push(cue(Math.min(0.88, 0.16 + (count - 1) * 0.11), 'chime', 0.38)); // Green EXIT 0
+      cues.push(cue(Math.min(0.88, 0.16 + (count - 1) * 0.11), 'pop', 0.34)); // Green EXIT 0
       break;
     }
 
@@ -354,7 +344,7 @@ export function deriveModuleSfxCues(scene: SceneSpec): SfxCue[] {
     case 'newspaper_highlighter': {
       // Paper card snaps in 0.00..0.28; yellow highlighter sweeps 0.22..0.60!
       cues.push(cue(0.05, 'shutter', 0.36)); // Paper snap
-      cues.push(cue(0.22, 'marker', 0.46)); // Exact yellow marker sweep onset!
+      cues.push(cue(0.22, 'marker', 0.42)); // Exact yellow marker sweep onset!
       break;
     }
 
@@ -370,7 +360,7 @@ export function deriveModuleSfxCues(scene: SceneSpec): SfxCue[] {
     case 'evidence_stamp_card': {
       // Heavy rubber stamp falls 0.28..0.50 (lands solidly at ~0.42!)
       cues.push(cue(0.05, 'shutter', 0.3)); // Dossier card appears
-      cues.push(cue(0.42, 'impact', 0.52)); // Heavy rubber stamp THUD!
+      cues.push(cue(0.42, 'impact', 0.48)); // Heavy rubber stamp THUD!
       break;
     }
 
@@ -390,11 +380,9 @@ export function deriveModuleSfxCues(scene: SceneSpec): SfxCue[] {
       // Character springs 0..0.34; speech bubble pops at 0.16; accessory pops at 0.18
       const mood = String(d.mood || 'shocked');
       const isShock = mood === 'shocked' || mood === 'stressed';
-      cues.push(cue(0.06, isShock ? 'impact' : 'pop', isShock ? 0.4 : 0.36));
+      cues.push(cue(0.06, isShock ? 'impact' : 'pop', isShock ? 0.38 : 0.35));
       if (d.speechBubble) {
-        cues.push(cue(0.18, 'pop', 0.38)); // Speech bubble pop
-      } else {
-        cues.push(cue(0.2, 'chime', 0.3));
+        cues.push(cue(0.18, 'pop', 0.36)); // Speech bubble pop
       }
       break;
     }
@@ -402,14 +390,14 @@ export function deriveModuleSfxCues(scene: SceneSpec): SfxCue[] {
     case 'character_vs_character': {
       // Left panel at 0.00..0.32; Right panel at 0.14..0.46
       cues.push(cue(0.06, 'pop', 0.36));
-      cues.push(cue(0.18, 'impact', 0.4));
+      cues.push(cue(0.18, 'impact', 0.38));
       break;
     }
 
     case 'character_with_prop': {
       // Character at 0.00..0.30; prop icon pops at 0.18..0.50
       cues.push(cue(0.06, 'pop', 0.34));
-      cues.push(cue(0.22, 'chime', 0.38));
+      cues.push(cue(0.22, 'pop', 0.36));
       break;
     }
 
@@ -420,7 +408,7 @@ export function deriveModuleSfxCues(scene: SceneSpec): SfxCue[] {
       for (let i = 0; i < ticks; i++) {
         cues.push(cue(0.05 + i * 0.07, 'tick', 0.3));
       }
-      cues.push(cue(Math.min(0.65, 0.12 + ticks * 0.07), 'chime', 0.36));
+      cues.push(cue(Math.min(0.65, 0.12 + ticks * 0.07), 'pop', 0.34));
       break;
     }
 
@@ -432,7 +420,7 @@ export function deriveModuleSfxCues(scene: SceneSpec): SfxCue[] {
       const count = arrLen(d.lines, 2, 3);
       for (let i = 0; i < count; i++) {
         const isLast = i === count - 1;
-        cues.push(cue(0.06 + i * 0.12, 'impact', isLast ? 0.46 : 0.38));
+        cues.push(cue(0.06 + i * 0.12, 'impact', isLast ? 0.42 : 0.36));
       }
       break;
     }
@@ -443,15 +431,14 @@ export function deriveModuleSfxCues(scene: SceneSpec): SfxCue[] {
       cues.push(cue(0.24, 'tick', 0.32));
       cues.push(cue(0.38, 'tick', 0.34));
       cues.push(cue(0.52, 'tick', 0.35));
-      cues.push(cue(0.62, 'impact', 0.46)); // Slot machine locks on winner!
-      cues.push(cue(0.64, 'chime', 0.4));
+      cues.push(cue(0.62, 'impact', 0.42)); // Slot machine locks on winner!
       break;
     }
 
     case 'stat_spotlight_ring': {
       // Center ring pops 0..0.34; orbitTags pop at idx*0.10
       const count = arrLen(d.orbitTags, 3, 4);
-      cues.push(cue(0.08, 'impact', 0.4));
+      cues.push(cue(0.08, 'impact', 0.38));
       for (let i = 1; i < Math.min(count, 4); i++) {
         cues.push(cue(0.1 + i * 0.1, 'pop', 0.32));
       }
@@ -464,25 +451,25 @@ export function deriveModuleSfxCues(scene: SceneSpec): SfxCue[] {
         ? (d.items as Array<{ checked?: boolean }>).slice(0, 4)
         : [{ checked: true }, { checked: true }, { checked: false }];
       items.forEach((it, idx) => {
-        const sfx: SfxType = it.checked === false ? 'impact' : idx === items.length - 1 ? 'chime' : 'pop';
-        cues.push(cue(0.06 + idx * 0.12, sfx, it.checked === false ? 0.4 : 0.36));
+        const sfx: SfxType = it.checked === false ? 'impact' : 'pop';
+        cues.push(cue(0.06 + idx * 0.12, sfx, it.checked === false ? 0.38 : 0.35));
       });
       break;
     }
 
     case 'ai_svg_hero_stage': {
       // Primitives stroke-draw 0.05..0.70
-      cues.push(cue(0.12, 'marker', 0.38));
-      cues.push(cue(0.56, 'chime', 0.36));
+      cues.push(cue(0.12, 'marker', 0.36));
+      cues.push(cue(0.56, 'pop', 0.34));
       break;
     }
 
     case 'editorial_cutout_stage': {
       // Cutout sticker pops 0..0.36; stickerTag at 0.14; calloutLeft at 0.26; calloutRight at 0.34
-      cues.push(cue(0.06, 'pop', 0.4));
+      cues.push(cue(0.06, 'pop', 0.38));
       if (d.stickerTag) cues.push(cue(0.16, 'pop', 0.33));
       if (d.calloutLeft) cues.push(cue(0.28, 'pop', 0.34));
-      if (d.calloutRight) cues.push(cue(0.36, 'chime', 0.34));
+      if (d.calloutRight) cues.push(cue(0.36, 'pop', 0.34));
       break;
     }
 
@@ -505,17 +492,16 @@ export function deriveModuleSfxCues(scene: SceneSpec): SfxCue[] {
 
     case 'cta_action_outro': {
       // CTA button springs 0..0.28; pills at 0.10, 0.20, 0.30; CURSOR CLICKS AT EXACTLY 0.44!
-      cues.push(cue(0.05, 'pop', 0.36)); // Hero button pops in
+      cues.push(cue(0.05, 'pop', 0.34)); // Hero button pops in
       cues.push(cue(0.14, 'pop', 0.28)); // Like pill
       cues.push(cue(0.24, 'pop', 0.28)); // Save pill
-      cues.push(cue(0.44, 'type_click', 0.5)); // EXACT cursor click impact on button!
-      cues.push(cue(0.45, 'chime', 0.46)); // Celebratory confirmation chime + confetti burst!
+      cues.push(cue(0.44, 'type_click', 0.44)); // EXACT cursor click impact on button!
+      cues.push(cue(0.47, 'pop', 0.36)); // Crisp confetti burst pop (zero annoying bell!)
       break;
     }
 
     default: {
-      cues.push(cue(0.08, 'pop', 0.35));
-      cues.push(cue(0.55, 'chime', 0.3));
+      cues.push(cue(0.08, 'pop', 0.34));
       break;
     }
   }
@@ -558,6 +544,9 @@ export function getTransitionSfxTiming(transitionIn: TransitionType): {
 }
 
 function resolveAssetKey(type: SfxType, variantIndex: number): SfxAssetKey {
+  if (type === 'chime') {
+    return 'pop'; // Chime ("ting-tung") removed permanently per user preference
+  }
   if (type === 'whoosh' && variantIndex % 2 === 1) {
     return 'whoosh2';
   }

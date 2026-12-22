@@ -49,6 +49,7 @@ describe('sfxChoreographer — frame-exact animation-to-SFX alignment', () => {
       const sc = makeMockScene(mod);
       expect(sc.sfxCues.length).toBeGreaterThanOrEqual(1);
       for (const c of sc.sfxCues) {
+        expect(c.type).not.toBe('chime');
         expect(c.offsetRatio).toBeGreaterThanOrEqual(0.02);
         expect(c.offsetRatio).toBeLessThanOrEqual(0.95);
         expect(c.gain ?? 0.3).toBeGreaterThanOrEqual(0.14);
@@ -60,7 +61,7 @@ describe('sfxChoreographer — frame-exact animation-to-SFX alignment', () => {
   it('locks signature module SFX to their exact visual animation keyframes', () => {
     const cta = makeMockScene('cta_action_outro');
     expect(cta.sfxCues.some((c) => c.type === 'type_click' && c.offsetRatio === 0.44)).toBe(true);
-    expect(cta.sfxCues.some((c) => c.type === 'chime' && c.offsetRatio === 0.45)).toBe(true);
+    expect(cta.sfxCues.some((c) => c.type === 'pop' && c.offsetRatio === 0.47)).toBe(true);
 
     const stamp = makeMockScene('evidence_stamp_card');
     expect(stamp.sfxCues.some((c) => c.type === 'impact' && c.offsetRatio === 0.42)).toBe(true);
@@ -131,11 +132,11 @@ describe('sfxChoreographer — frame-exact animation-to-SFX alignment', () => {
     expect(trShutter!.type).toBe('shutter');
     expect(trShutter!.hitTimeSec).toBeCloseTo(12 + transDur * 0.14, 3);
 
-    // CTA cursor click + celebratory chime BOTH survive collision filter (different types!)
+    // CTA cursor click + burst pop BOTH survive collision filter (different types!)
     const ctaClick = events.find((e) => e.reason === 'cta_action_outro@0.44');
-    const ctaChime = events.find((e) => e.reason === 'cta_action_outro@0.45');
+    const ctaBurst = events.find((e) => e.reason === 'cta_action_outro@0.47');
     expect(ctaClick).toBeDefined();
-    expect(ctaChime).toBeDefined();
+    expect(ctaBurst).toBeDefined();
     expect(ctaClick!.hitTimeSec).toBeCloseTo(12 + 4 * 0.44, 3);
   });
 });
