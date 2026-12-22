@@ -9,7 +9,7 @@ describe('Gemini Canvas thin loader and dist build artifacts', () => {
     const loaderPath = path.join(root, 'canvas-loader', 'shortmaker-canvas.html');
     expect(fs.existsSync(loaderPath)).toBe(true);
     const html = fs.readFileSync(loaderPath, 'utf8');
-    expect(html).toContain('cdn.jsdelivr.net/gh/rezamubarok/ShortMaker@main/dist/boot.js');
+    expect(html).toContain('cdn.jsdelivr.net/gh/rezamubarok/ShortMaker@latest/dist/boot.js');
     expect(html).toContain('id="shortmaker-root"');
   });
 

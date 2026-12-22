@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "purge-cdn": "curl -sS https://purge.jsdelivr.net/gh/rezamubarok/ShortMaker@main/dist/boot.js && echo ''"
+    "purge-cdn": "curl -sS https://purge.jsdelivr.net/gh/rezamubarok/ShortMaker@latest/dist/boot.js && echo '' && curl -sS https://purge.jsdelivr.net/gh/rezamubarok/ShortMaker@main/dist/boot.js && echo ''"
   },
   "dependencies": {
     "lucide-react": "^0.511.0",
